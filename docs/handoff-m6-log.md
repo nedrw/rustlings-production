@@ -492,3 +492,36 @@ platform 7/7；四 track 的 `rebuild-patches --check` 全部 identical；脚手
 **验收（本机实测）：** 全量 `cargo xtask ci` 在本段所在的提交上重跑——`all checks passed`，退出 0，
 148/148（22+24+27+24+22+8+9+5+7），约 2 小时 45 分（05:29 → 08:15，离线、复用 land 缓存）。同日
 三次全量（1h33m / 2h20m / 2h45m）证实同一事实：时长由慢闸门与机器状态决定，不是 track 数。
+
+## 段 17：第三方评审（2026-12-07）的处置
+
+另一台机器上的 Agent 对 `8f398a7` 做了一次全量评审，交回一份意见文档（`docs/review-2026-12.md`，随本段入库）：一条 P2、两条 P3、五条观察。逐条处置如下。
+
+**P2 · 未知名 gate 不阻断完成（真缺陷，已修）。** 对码确认：`GateSpec::parse` 只校验格式，
+`run_one` 把未知名报成 `Pending`，而 `breaks_the_step` 只认 `Failed | Blocked`——于是 `clipyy@1`
+这样的笔误让 must gate 形同虚设，`check` 照常记 `gates_passed=true`，`selftest` 用同一判定，
+CI 也拦不住。registry 头注自己写着"silently ignoring it is how a catalogue rots"。修法选评审的
+第二条：未知名返回 `Outcome::Blocked`（detail 说明为什么"判不了就是不过"），并把查找挪到 slow 检查
+**之前**（`slow:clipyy@1` 也是笔误，不该等慢跑才现形）；`?unknown` 仍只告警——它本来就是建议性的。
+回归测试在 `kiln/tests/gates.rs`（must 阻断 / should 只告警两个方向）。端到端复验：把
+platform/9.1 的 gates 改成 `clipyy@1` 并铺好参考解，`kiln check` 输出
+`⚠ clipyy@1 unknown gate …`、退出 1、state 留 `gates_passed=false`。
+
+**P3.2 · README 的 links 计数（真漂移，已修）。** HEAD 实测 327 页 / 1204 链接：段 14 之后的两份
+文档提交各加了一个链接，README 还停在 1202。已改两处。评审自己量到 327 页是因为它的文档当时还未
+入库；本段把它一并入库，所以 README 同步到 **328 页 / 1204 链接**——数字描述的是入库内容，
+`kiln links` 在干净检出上给出的就是这一组。
+"把计数纳入机械检查"没有做：本地未入库的文档会让它误报，CI 又在干净检出上跑（`links` 门已跑过，
+真正的漂移源是散文里的数字）；这条继续按 maintenance §0 的"没人叫"处理。
+
+**P3.3 · `.cache/` 未 ignore（已修）。** `kiln probe --check` 故意把 scratch crate 放在仓库内
+（编译失败时好就地查），`/.cache` 进 `.gitignore`。
+
+**观察项**：①watch 的 100ms 全量读——小项目无碍，留待成为热点再优化；②`DefaultHasher` 跨版本
+不稳定——只作进程内缓存键，**不要持久化**这条已在注释里，无需改；③`skipped` 且
+`spec_passed=(true,false)` 显示 `SpecPassed`——确认是边界语义，但改动会牵动 `skip`/`check` 的
+"skip 之后仍可能被记成 Done"这条更深的路径，本次不动，单列待议；④`unsloth-tmp/` 是评审环境产物，
+空目录，未入库；⑤`tools/__pycache__` 已被 ignore 覆盖。
+
+**评审 §0 的待办已不成立**：`044751b`（含 capstone 判定）已在 2026-10-29 跑过全量 CI，148/148；
+`8f398a7` 是纯文档提交。

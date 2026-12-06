@@ -2,8 +2,8 @@
 //!
 //! The catalogue is the plan's gate table (§6) written down once. A gate is either *ready* (a
 //! function exists) or *pending* (named so metadata can already declare it, with the milestone
-//! that brings it). Metadata that names an unknown gate is a mistake and is reported as such —
-//! silently ignoring it is how a catalogue rots.
+//! that brings it). Metadata that names an unknown gate is a mistake, and it *blocks* the step
+//! rather than pending — silently ignoring it is how a catalogue rots.
 
 use crate::gates::GateSpec;
 use crate::gates::runner::GateContext;

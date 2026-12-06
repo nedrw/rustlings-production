@@ -116,19 +116,31 @@ fn run_one(ctx: &GateContext<'_>, spec: &GateSpec, run_slow: bool) -> GateResult
         elapsed: started.elapsed(),
     };
 
+    // Before the slow check: `slow:clipyy@1` is a typo too, and a slow run is not where it should
+    // first show up.
+    let Some(definition) = lookup(&spec.name) else {
+        // Not `skip`: a name the catalogue does not know is not "not implemented yet" — no future
+        // milestone will ever make `clipyy@1` run. Reporting it and carrying on is how a typo'd must
+        // gate became a step that passed without being judged (registry.rs says exactly that), so it
+        // blocks instead of pending. A `?unknown` gate still only warns: it was advisory already.
+        return GateResult {
+            spec: spec.clone(),
+            outcome: Outcome::Blocked,
+            detail: format!(
+                "unknown gate `{}` — the catalogue is docs/plan.md §6; a gate with no definition \
+                 cannot be judged, and a step that cannot be judged does not pass",
+                spec.name
+            ),
+            elapsed: started.elapsed(),
+        };
+    };
+
     if spec.slow && !run_slow {
         return skip(
             "slow gate: only run by `kiln verify --slow`, `kiln check --slow` and `selftest`"
                 .to_owned(),
         );
     }
-
-    let Some(definition) = lookup(&spec.name) else {
-        return skip(format!(
-            "unknown gate `{}` — the catalogue is docs/plan.md §6",
-            spec.name
-        ));
-    };
 
     match definition.status {
         GateStatus::Pending(reason) => {

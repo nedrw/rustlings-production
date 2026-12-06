@@ -132,9 +132,9 @@ step's own `links` gate).
   tree reads 335 — the growth came with the slow gates, the probe pool and the state-file and
   patch-engine fixes, not with a change to what is judged.)
 - On the current tree (M10, all nine tracks): `kiln lint-caps` — `126 capabilities · 165
-  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 327 pages,
-  1202 links, 387 external targets, 0 findings; `kiln probe --check` — 127/127 references,
-  coverage 99/99 apply slots; `cargo test -p kiln` — 383 + 21 + 1 + 1 + 1;
+  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 328 pages,
+  1204 links, 387 external targets, 0 findings; `kiln probe --check` — 127/127 references,
+  coverage 99/99 apply slots; `cargo test -p kiln` — 383 + 22 + 1 + 1 + 1;
   `cargo xtask ci` — **1 h 33 min**, every track's `selftest` green (148/148), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
   `{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 24, steps: 24}` (625 s, M4 tree).
@@ -142,7 +142,7 @@ step's own `links` gate).
   fails on its scaffold, passes on the reference solution, and every must gate is green.
 - `kiln verify relay` — **155 s**, `24/24 judged step(s) pass · 0 failed · 0 not prepared · 0 without
   content`; `kiln caps --track relay` shows the six exit capabilities verified.
-- `kiln links` (offline, the repository's own markdown) — 327 pages, 1202 links, 387 external targets,
+- `kiln links` (offline, the repository's own markdown) — 328 pages, 1204 links, 387 external targets,
   0 findings; a learner's project under `app/` is skipped and named, so the number is the same on a
   fresh clone as on a machine mid-course. `kiln links --external` — **115 s** (M0 tree),
   `112 answered · 7 unclear · 0 gone` (the seven `?` are hosts that were unreachable from that

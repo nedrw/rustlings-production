@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use kiln::gates::registry::Outcome;
-use kiln::gates::{GateContext, GateResult, GateSpec, run_all};
+use kiln::gates::{GateContext, GateResult, GateSpec, all_must_passed, run_all};
 use kiln::i18n::Locale;
 use kiln::info::Course;
 use kiln::runtime;
@@ -261,6 +261,40 @@ mod tests {
     }
 }
 "#;
+
+#[test]
+fn an_unknown_gate_blocks_a_must_step_and_still_only_warns_as_a_should_gate() {
+    // The registry's own words: "silently ignoring it is how a catalogue rots". A typo in a must
+    // gate used to be reported as `Pending` (a dot in the scorecard) and the step could still be
+    // recorded as done, which also kept `selftest` — and therefore CI — green.
+    let scratch = Scratch::new("unknown-gate");
+    let results = gates(&scratch, &["clipyy@1"], CLEAN);
+    assert_eq!(
+        outcomes(&results),
+        [Outcome::Blocked],
+        "{}",
+        report(&results)
+    );
+    assert!(
+        results[0].detail.contains("unknown gate `clipyy`"),
+        "{}",
+        results[0].detail
+    );
+    assert!(
+        !all_must_passed(&results),
+        "a typo'd must gate is not a pass"
+    );
+
+    // An advisory gate was never able to stop a step; a typo in one stays advisory.
+    let advisory = gates(&scratch, &["?clipyy@1"], CLEAN);
+    assert_eq!(
+        outcomes(&advisory),
+        [Outcome::Blocked],
+        "{}",
+        report(&advisory)
+    );
+    assert!(all_must_passed(&advisory));
+}
 
 #[test]
 fn fmt_fails_on_an_unformatted_project_and_passes_on_a_formatted_one() {

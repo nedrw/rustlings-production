@@ -92,8 +92,8 @@ pub fn run(session: &Session, path: Option<&str>) -> Result<u8> {
 /// The gate specs, must-tier, in ladder order.
 fn ladder() -> Result<Vec<GateSpec>> {
     // Parsed, not built with `GateSpec::must`: `clippy@1` carries a parameter, and `must` keeps the
-    // whole string as the name — the registry then says "unknown gate", which is `Pending`, which
-    // the scorecard prints as a `·` and counts as a pass.
+    // whole string as the name — the registry then says "unknown gate", which blocks the step. The
+    // capstone would fail for the wrong reason (a gate name) instead of judging the project.
     let mut specs = Vec::with_capacity(LADDER.len());
     for name in LADDER {
         let mut spec: GateSpec = name.parse()?;
