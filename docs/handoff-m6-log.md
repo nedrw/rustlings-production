@@ -450,8 +450,11 @@ platform 7/7；四 track 的 `rebuild-patches --check` 全部 identical；脚手
 
 **结果：`xtask ci: all checks passed`，退出 0，九条 track 148/148**（22 + 24 + 27 + 24 + 22 + 8 + 9 + 5 + 7），
 本机 02:50 → 05:09，约 **2 小时 20 分**（离线、复用 land 的 `target/`）。比上次的 1 小时 33 分长了近
-一小时：这次 jobq（约 30 分钟）与 lakelet（约 50 分钟，soak 与 mutants 为主）是耗时大头，说明全量 CI 的
-时长主要由慢闸门的排队决定，不随 track 数线性增长。
+一小时。当时把这一小时归给"jobq 约 30 分钟、lakelet 约 50 分钟（soak 与 mutants 为主）"——**那是看沙箱
+文件时间戳推断的，不是测量**：`xtask ci` 不记录分项耗时，而 2026-12-07 的整轮只用了 50 分钟
+（段 17），直接推翻了那个分段。已知的相关事实：soak 的规格从不 sleep（确定性模拟），所以它不是墙钟
+成本；`Session` 的 GateCache 是进程内的，且 `CACHEABLE` 明确排除了 mutants/bench，所以也没有跨运行的
+闸门结果复用。
 
 它覆盖的与内容层检查互不替代的部分：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets
 -D warnings`、`cargo test --workspace`（383 + 21 + 1 + 1 + 1）、`spec-integrity`（四份重钉过的 manifest
@@ -491,7 +494,8 @@ platform 7/7；四 track 的 `rebuild-patches --check` 全部 identical；脚手
 
 **验收（本机实测）：** 全量 `cargo xtask ci` 在本段所在的提交上重跑——`all checks passed`，退出 0，
 148/148（22+24+27+24+22+8+9+5+7），约 2 小时 45 分（05:29 → 08:15，离线、复用 land 缓存）。同日
-三次全量（1h33m / 2h20m / 2h45m）证实同一事实：时长由慢闸门与机器状态决定，不是 track 数。
+三次全量（1h33m / 2h20m / 2h45m）当时被写成"证实时长由慢闸门与机器状态决定"——2026-12-07 的 50 分钟
+说明这句话说过头了：能确定的只有"同一台机器上相差三倍"，原因没有测出来。
 
 ## 段 17：第三方评审（2026-12-07）的处置
 
@@ -525,3 +529,12 @@ platform/9.1 的 gates 改成 `clipyy@1` 并铺好参考解，`kiln check` 输�
 
 **评审 §0 的待办已不成立**：`044751b`（含 capstone 判定）已在 2026-10-29 跑过全量 CI，148/148；
 `8f398a7` 是纯文档提交。
+
+**验收（本机实测）：** 全量 `cargo xtask ci` 在 `0bda595` 上 `all checks passed`、退出 0、九条 track
+148/148（22+24+27+24+22+8+9+5+7），**约 50 分钟**（02:06 → 02:56，离线、复用 land 缓存）。这一步的
+语义改动（未知名 gate 阻断）没有改变任何一步的判定——这正是预期：台账里声明的每个 gate 名都在册
+（用 registry 的 22 个名字逐条核过），所以没有任何一步落在新的 `Blocked` 分支上。
+
+**顺带纠正一条旧记录**：这次只用了 50 分钟，推翻了段 15/16 里"时长由慢闸门决定、jobq ≈30 分、
+lakelet ≈50 分"的分段推断（`xtask ci` 不记录分项耗时；soak 不 sleep；GateCache 是进程内的且不含
+mutants）。README、maintenance、m6-plan 的耗时表述都已改成四次实测的总数。
