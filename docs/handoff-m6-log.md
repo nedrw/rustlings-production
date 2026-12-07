@@ -568,3 +568,8 @@ mutants）。README、maintenance、m6-plan 的耗时表述都已改成四次实
 "`skip`（盖参考解）→ `check`（闸门全绿）"仍会把该步骤记成 Done 并写下该步的能力证据。这与 skip 文档
 "never as done" 有张力，但它是能力记录的语义（"这个能力被验证过"），不是显示顺序；改它要让
 `record_step_capabilities` 区分"学员自己做完"与"参考解做完"，属于另一轮，未并入本次。
+
+**验收（本机实测）：** 全量 `cargo xtask ci` 在 `e81001d` 上 `all checks passed`、退出 0、九条 track
+148/148（22+24+27+24+22+8+9+5+7），**约 46 分钟**（10:54 → 11:41，离线）；`cargo test -p kiln`
+384 + 22 + 1 + 1 + 1。状态优先级属于 `list`/`skip`/计数器共用的判定，所以这一步的验收就是九条 track
+的 `selftest` 全部照旧——没有任何一步的判定依赖 `skipped` 与 `SpecPassed` 的相对顺序。
