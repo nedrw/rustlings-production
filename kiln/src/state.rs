@@ -318,6 +318,14 @@ impl State {
     }
 
     /// How far a step got.
+    ///
+    /// Order matters. `Done` (spec and gates both green) wins over everything — a skip the learner
+    /// then really finished is done, not skipped. `Skipped` comes next, *before* `SpecPassed`: a
+    /// skip applies the reference solution, so the very next `kiln run` makes the spec pass with the
+    /// gates still pending, and that is the normal shape of a skipped step, not half-finished work.
+    /// Reading the pair of flags first put it in `SpecPassed` — which is `is_unfinished`, so `kiln`
+    /// pointed its "next step" at work the learner had decided to skip, and `kiln skip` did not
+    /// recognise it as behind them either (the 2026-12 review's observation 3.3).
     #[must_use]
     pub fn status(&self, step_id: &str) -> StepStatus {
         let Some(state) = self.steps.get(step_id) else {
@@ -325,8 +333,8 @@ impl State {
         };
         match (state.spec_passed, state.gates_passed) {
             (true, true) => StepStatus::Done,
-            (true, false) => StepStatus::SpecPassed,
             _ if state.skipped => StepStatus::Skipped,
+            (true, false) => StepStatus::SpecPassed,
             _ => StepStatus::Pending,
         }
     }
@@ -417,21 +425,25 @@ impl State {
         }
     }
 
-    /// Number of steps whose spec tests and gates both pass.
+    /// Number of steps that are done: their spec tests and must gates both pass.
+    ///
+    /// Read through [`State::status`] rather than the raw flags, so the counts and the markers
+    /// (`kiln list`) cannot disagree: a skipped step whose spec passes is `Skipped`, and it used to
+    /// be counted by neither counter while `list` printed it as half-finished.
     #[must_use]
     pub fn done_count(&self) -> usize {
         self.steps
-            .values()
-            .filter(|state| state.spec_passed && state.gates_passed)
+            .keys()
+            .filter(|step_id| self.status(step_id.as_str()) == StepStatus::Done)
             .count()
     }
 
-    /// Number of steps the learner skipped on purpose.
+    /// Number of steps the learner skipped on purpose (and has not finished since).
     #[must_use]
     pub fn skipped_count(&self) -> usize {
         self.steps
-            .values()
-            .filter(|state| !state.spec_passed && !state.gates_passed && state.skipped)
+            .keys()
+            .filter(|step_id| self.status(step_id.as_str()) == StepStatus::Skipped)
             .count()
     }
 }
@@ -662,30 +674,35 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_step_is_not_progress_and_keeps_counting_as_unfinished() {
+    fn a_skipped_step_stays_skipped_when_its_spec_passes_and_done_still_wins() {
+        let id = "relay/2.1-project-skeleton";
         let mut state = State::default();
-        state.record_skipped("relay/2.1-project-skeleton", true);
-        assert_eq!(
-            state.status("relay/2.1-project-skeleton"),
-            StepStatus::Skipped
-        );
+        state.record_skipped(id, true);
+        assert_eq!(state.status(id), StepStatus::Skipped);
         assert_eq!(state.done_count(), 0);
         assert_eq!(state.skipped_count(), 1);
         assert!(!StepStatus::Skipped.is_unfinished());
 
-        // A step that was skipped and then really done stops being a skip.
-        state.record_spec("relay/2.1-project-skeleton", true);
-        state.record_gates("relay/2.1-project-skeleton", true);
-        assert_eq!(state.status("relay/2.1-project-skeleton"), StepStatus::Done);
+        // A skip applies the reference solution, so the next `kiln run` makes the spec pass with
+        // the gates still pending. That is the normal shape of a skipped step, not half-finished
+        // work: `SpecPassed` is unfinished, so reading the flags first moved the "next step" pointer
+        // back onto a step the learner had decided to skip (2026-12 review, observation 3.3).
+        state.record_spec(id, true);
+        assert_eq!(state.status(id), StepStatus::Skipped);
+        assert_eq!(state.skipped_count(), 1, "the skip still counts as a skip");
+        assert_eq!(state.done_count(), 0);
+
+        // Done still wins: a step that was skipped and then really finished is done, not skipped.
+        state.record_gates(id, true);
+        assert_eq!(state.status(id), StepStatus::Done);
+        assert_eq!(state.done_count(), 1);
+        assert_eq!(state.skipped_count(), 0);
 
         // And `kiln reset` puts the work back on the list.
-        state.forget_progress("relay/2.1-project-skeleton");
-        state.record_skipped("relay/2.1-project-skeleton", true);
-        state.forget_progress("relay/2.1-project-skeleton");
-        assert_eq!(
-            state.status("relay/2.1-project-skeleton"),
-            StepStatus::Pending
-        );
+        state.forget_progress(id);
+        state.record_skipped(id, true);
+        state.forget_progress(id);
+        assert_eq!(state.status(id), StepStatus::Pending);
     }
 
     #[test]

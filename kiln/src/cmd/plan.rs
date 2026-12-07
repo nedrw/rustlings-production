@@ -351,6 +351,19 @@ mod tests {
     }
 
     #[test]
+    fn a_skipped_step_whose_spec_passes_is_still_behind_us() {
+        // `kiln skip` short-circuits on `behind_us`; when the spec of a skipped step passed (the
+        // skip had applied the reference solution), it used to read as unfinished and the command
+        // walked the step again — reprinting "forced past — nothing proven" after the fact.
+        let (_temp, course) = fixture();
+        let step = course.step("mailer/1.1").expect("the first step");
+        let mut state = State::default();
+        state.record_skipped(&step.qualified_id(), true);
+        state.record_spec(&step.qualified_id(), true);
+        assert_eq!(behind_us(&state, step), Some(StepStatus::Skipped));
+    }
+
+    #[test]
     fn a_step_is_kept_until_every_slot_it_teaches_is_proven() {
         let (temp, course) = fixture();
         let probes = catalogue(&temp, &course, &["db/migrations@apply"]);

@@ -273,5 +273,15 @@ mod tests {
             first_unfinished(track, &state).is_none(),
             "a finished track has nothing to continue at"
         );
+
+        // A skipped step is behind us even when its spec passes (the skip applied the reference
+        // solution, so the next `kiln run` passes): the pointer must not come back to it.
+        let mut skipped = State::default();
+        skipped.record_skipped("mailer/1.1-workspace", true);
+        skipped.record_spec("mailer/1.1-workspace", true);
+        assert_eq!(
+            first_unfinished(track, &skipped).unwrap().qualified_id(),
+            "mailer/1.2-toolchain"
+        );
     }
 }

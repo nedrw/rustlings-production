@@ -538,3 +538,33 @@ platform/9.1 的 gates 改成 `clipyy@1` 并铺好参考解，`kiln check` 输�
 **顺带纠正一条旧记录**：这次只用了 50 分钟，推翻了段 15/16 里"时长由慢闸门决定、jobq ≈30 分、
 lakelet ≈50 分"的分段推断（`xtask ci` 不记录分项耗时；soak 不 sleep；GateCache 是进程内的且不含
 mutants）。README、maintenance、m6-plan 的耗时表述都已改成四次实测的总数。
+
+## 段 18：观察 3.3 单独立项修复（2026-12-07）
+
+评审的观察 3.3 是：`skipped=true` 且 `spec_passed=(true,false)` 时，状态显示 `SpecPassed` 而不是
+`Skipped`。段 17 把它标成"改动会牵动 skip/check 语义，单列待议"；本轮单独处理。
+
+**为什么不是罕见边缘**：`kiln skip` 会把参考解盖上去（为了让后面的步骤能编译），所以**跳过之后再跑一次
+`kiln run`，规格必然通过、闸门还没跑**——`(true,false)` 就是被跳过步骤的常态形状，不是"做到一半"。
+现场复验（修复前）：`skip platform/9.1` → `run platform/9.1` → `list` 把 9.1 从 `»` 翻成 `◐`。
+
+**三处连带后果**（前两条实测确认）：
+
+1. `kiln list` / 裸 `kiln` 的"下一步"指针用 `is_unfinished()`，`SpecPassed` 算未完成——已跳过的步骤
+   会被重新指成"继续这里"。
+2. `kiln skip` 用 `plan::behind_us` 短路，同一判定下不短路：再跑一次 `kiln skip` 会把"forced past —
+   nothing proven"再打一遍、再走一遍准备流程（实测文件未被二次覆盖，但输出与状态写入都不对）。
+3. `done_count` 与 `skipped_count` 各读原始标志，这个状态**两个计数器都不计**——步骤从总数里消失。
+
+**修法**（`kiln/src/state.rs`）：`status()` 的优先级改为 `Done` → `Skipped` → `SpecPassed` → `Pending`；
+`Done` 仍压过 `Skipped`（"跳过之后真的做完"仍是 Done）。两个计数器改为读 `status()`，让计数与标记
+不可能再互相矛盾。测试：`state.rs` 覆盖三种组合与计数一致；`plan.rs` 钉住 `behind_us` 对该形状返回
+`Some(Skipped)`；`list.rs` 钉住"指针跳过已跳过步骤"。
+
+**修复后现场复验**：同一序列（skip → run → list）9.1 保持 `»`；第二次 `kiln skip platform/9.1` 只打印
+`skipped (proved by probe)` 一行；对照步骤 9.2（未跳过、盖参考解后规格过）仍正确显示 `◐`。
+
+**未动的相邻疑点（记录在案）**：`check` 把步骤记成 Done 时**不看 `solution_applied`**——所以
+"`skip`（盖参考解）→ `check`（闸门全绿）"仍会把该步骤记成 Done 并写下该步的能力证据。这与 skip 文档
+"never as done" 有张力，但它是能力记录的语义（"这个能力被验证过"），不是显示顺序；改它要让
+`record_step_capabilities` 区分"学员自己做完"与"参考解做完"，属于另一轮，未并入本次。

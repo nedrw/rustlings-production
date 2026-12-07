@@ -134,7 +134,7 @@ step's own `links` gate).
 - On the current tree (M10, all nine tracks): `kiln lint-caps` — `126 capabilities · 165
   slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 328 pages,
   1204 links, 387 external targets, 0 findings; `kiln probe --check` — 127/127 references,
-  coverage 99/99 apply slots; `cargo test -p kiln` — 383 + 22 + 1 + 1 + 1;
+  coverage 99/99 apply slots; `cargo test -p kiln` — 384 + 22 + 1 + 1 + 1;
   `cargo xtask ci` — **1 h 33 min**, every track's `selftest` green (148/148), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
   `{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 24, steps: 24}` (625 s, M4 tree).
