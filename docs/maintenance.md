@@ -109,6 +109,12 @@
 - **不要升级这台机器上本来就不能用的工具**（miri、flamegraph 驱动的 dtrace）：它们从来不是门，
   装上也只是多一行 `!`。
 - **不要在没跑 `kiln images pull` 的机器上判断容器步骤"坏了"**：`kiln images` 先说话。
+- **不要在 cargo 缓存不全时把离线 CI 里的 "crate registry was unreachable" 当成步骤坏了。**
+  2026-12-14 实测：`lakelet/4.22` 的规格用 `cargo metadata --locked` 读 lockfile 里**全部**包的
+  许可证（含只在 UEFI target 用到的 `r-efi 7.2.0`），而构建只用到其中一部分；离线跑时缓存缺它
+  就会失败，kiln 会正确标注"是网络不是步骤"。修法是在该项目的树上跑一次 `cargo fetch`
+  （`lakelet` 的树在 `app/lakelet`，或从 `rebuild-patches` 的 scratch 里取），把 lockfile 里每个
+  包都拉进 `~/.cargo`。
 
 ## 4. 成本
 

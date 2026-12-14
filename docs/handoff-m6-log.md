@@ -611,4 +611,13 @@ mutants）。README、maintenance、m6-plan 的耗时表述都已改成四次实
 xtask 自身测试——P4 "随需要渐进"）；expansion-ideas 的 §A–§C 是候选提案，只入库备查，不立项。
 
 **本机验证：** `cargo test -p kiln`、`fmt`/`clippy`、`lint-caps`、`i18n`、`links`（干净树 329 页 /
-1209 链接 / 387 外部目标）、`site --check` 均需复跑；全量 `cargo xtask ci` 待跑。
+1209 链接 / 387 外部目标）、`site --check` 通过。
+
+**全量 CI 第一次（`d66a118`）不是绿的。** 任务通知显示 exit 0，是因为启动命令末尾的
+`echo "xtask exit=$?"` 覆盖了退出码——日志里是 `xtask exit=1`。失败在 `lakelet/4.22-reproducible-build`
+的参考解：规格 `the_policy_file_states_four_answers_that_fit_this_tree` 调 `cargo metadata --locked`，
+在 `CARGO_NET_OFFLINE=true` 下卡在下载 `r-efi 7.2.0`（`getrandom 0.4.4` 的 UEFI 目标依赖：lockfile
+里有、本机 `~/.cargo` 缓存只有 5.3.0 与 6.0.0，构建本身用不到它）。kiln 的 `network_trouble` 把它
+正确标成"the crate registry was unreachable — this is the network, not the step"。`cargo fetch`
+补上 7.2.0 后，该测试与 `kiln selftest --track lakelet lakelet/4.22-reproducible-build` 恢复 1/1；
+这条维护事实写进 maintenance §3，随后在最终提交上重跑全量 CI。
