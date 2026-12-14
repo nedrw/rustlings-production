@@ -299,6 +299,14 @@ note = "a write the store accepts only when its precondition holds — create-if
 zh-Hans = "栅栏令牌"
 note = "the epoch a lease hands out; storage refuses a write that carries an older one"
 
+[terms."inverted index"]
+zh-Hans = "倒排索引"
+note = "a map from each term to the documents and positions it appears in"
+
+[terms."tokenizer"]
+zh-Hans = "分词器"
+note = "the first stage of analysis: text becomes a stream of terms with positions"
+
 [terms."poison pill"]
 zh-Hans = "毒丸"
 note = "a message that fails every attempt, however often it is retried"

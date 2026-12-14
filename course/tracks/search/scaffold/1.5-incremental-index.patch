@@ -1,0 +1,78 @@
+--- /dev/null
++++ b/src/incremental.rs
+@@ -0,0 +1,65 @@
++//! Incremental indexing: staged writes, a refresh, and immutable snapshots with tombstones.
++//!
++//! `search/1.5-incremental-index` is the step where the index stops being rebuilt wholesale. A
++//! writer stages documents and deletions; a reader holds a [`Snapshot`] that never changes under
++//! it. `refresh` is the only moment the staged work becomes visible — new documents appear and
++//! deleted ones stop appearing — and a tombstone is remembered so a later merge cannot bring a
++//! deleted document back.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// What a reader sees: an index and the documents that were deleted from it.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Snapshot;
++
++impl Snapshot {
++    /// The document ids whose posting list contains `term`, excluding deleted documents.
++    #[must_use]
++    pub fn search(&self, term: &str) -> Vec<u64> {
++        let _ = term;
++        todo!("postings for the term, without deleted documents")
++    }
++    /// How many live documents the snapshot has.
++    #[must_use]
++    pub fn documents(&self) -> usize {
++        todo!("count live documents")
++    }
++    /// `true` when there is no live document.
++    #[must_use]
++    pub fn is_empty(&self) -> bool {
++        todo!("no live documents")
++    }
++}
++
++/// The writer: staged adds and deletes become visible on [`Indexer::refresh`].
++#[derive(Debug, Default)]
++pub struct Indexer;
++
++impl Indexer {
++    /// A writer with nothing committed and nothing staged.
++    #[must_use]
++    pub fn new() -> Self {
++        Self
++    }
++    /// Stage a document; it is invisible until the next `refresh`.
++    pub fn add(&mut self, doc: u64, text: &str) {
++        let _ = (doc, text);
++        todo!("stage a document")
++    }
++    /// Stage a deletion; it does not hide the document until the next `refresh`.
++    pub fn delete(&mut self, doc: u64) {
++        let _ = doc;
++        todo!("stage a tombstone")
++    }
++    /// What a reader sees right now: the state as of the last refresh.
++    #[must_use]
++    pub fn snapshot(&self) -> Snapshot {
++        todo!("an immutable snapshot of the committed state")
++    }
++    /// Make the staged work visible and answer the new snapshot.
++    pub fn refresh(&mut self) -> Snapshot {
++        todo!("apply staged adds and deletions, then answer the snapshot")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,6 +14,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may only
+ // *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod incremental;
+ pub mod index;
+ pub mod query;
+ pub mod rank;

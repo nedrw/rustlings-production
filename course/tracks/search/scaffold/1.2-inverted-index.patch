@@ -1,0 +1,97 @@
+--- /dev/null
++++ b/src/index.rs
+@@ -0,0 +1,84 @@
++//! The inverted index: each term maps to the documents and the positions it appears at.
++//!
++//! `search/1.2-inverted-index` is the structure the rest of the track queries. `1.1` produced a
++//! stream of `(term, position)` tokens; this step groups them by term. For each term the index
++//! keeps a posting list sorted by document id, and inside a posting the positions are in order —
++//! which is what later lets a phrase query (`1.3`) ask for *consecutive* positions and not merely
++//! two terms in the same document.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// One document's entry in a term's posting list.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Posting {
++    /// The document id.
++    pub doc: u64,
++    /// The positions the term appears at in that document, in order.
++    pub positions: Vec<usize>,
++}
++
++/// The inverted index: term to posting list, with each document's token count.
++#[derive(Debug, Default, Clone, PartialEq, Eq)]
++pub struct Index;
++
++impl Index {
++    /// An empty index.
++    #[must_use]
++    pub fn new() -> Self {
++        Self
++    }
++    /// How many documents the index has seen.
++    #[must_use]
++    pub fn len(&self) -> usize {
++        todo!("count the documents")
++    }
++    /// `true` when the index holds no document.
++    #[must_use]
++    pub fn is_empty(&self) -> bool {
++        todo!("no documents")
++    }
++    /// How many distinct terms the vocabulary holds.
++    #[must_use]
++    pub fn vocabulary(&self) -> usize {
++        todo!("count the distinct terms")
++    }
++    /// The document ids, ascending.
++    #[must_use]
++    pub fn doc_ids(&self) -> Vec<u64> {
++        todo!("the document ids in order")
++    }
++    /// How many tokens the document has, if it is in the index.
++    #[must_use]
++    pub fn doc_length(&self, doc: u64) -> Option<usize> {
++        let _ = doc;
++        todo!("the document's token count")
++    }
++    /// The average document length, or `0.0` for an empty index.
++    #[must_use]
++    pub fn avg_length(&self) -> f64 {
++        todo!("the mean token count")
++    }
++    /// The distinct terms, in alphabetical order.
++    #[must_use]
++    pub fn terms(&self) -> Vec<String> {
++        todo!("the vocabulary in order")
++    }
++    /// The posting list for `term`, cloned; empty when the term is unknown.
++    #[must_use]
++    pub fn postings(&self, term: &str) -> Vec<Posting> {
++        let _ = term;
++        todo!("the postings for the term, sorted by document id")
++    }
++    /// Add (or replace) one document by analyzing its text.
++    pub fn add(&mut self, doc: u64, text: &str) {
++        let _ = (doc, text);
++        todo!("analyze the text and record the postings and the length")
++    }
++    /// Insert one posting directly, for merges that already hold analyzed postings.
++    pub fn insert_posting(&mut self, term: &str, doc: u64, positions: Vec<usize>, length: usize) {
++        let _ = (term, doc, positions, length);
++        todo!("insert one posting in document order")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,6 +14,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may only
+ // *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod index;
+ // kiln:scaffold:end
+ 
+ /// One document: its id and its text.

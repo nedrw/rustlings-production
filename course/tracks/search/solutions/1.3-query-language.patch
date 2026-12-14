@@ -1,0 +1,272 @@
+--- a/src/query.rs
++++ b/src/query.rs
+@@ -5,9 +5,7 @@
+ //! usual precedence (`not` binds tightest, then `and`, then `or`, all left-associative). A syntax
+ //! error carries the byte offset it was found at; an error without a position is a riddle.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use std::collections::BTreeSet;
+ 
+ use crate::index::Index;
+ 
+@@ -41,19 +39,254 @@
+     }
+ }
+ 
++/// One lexed piece: a word (or operator) and the byte offset it started at.
++#[derive(Debug, Clone, PartialEq, Eq)]
++enum Piece {
++    Word(String, usize),
++    Phrase(Vec<String>, usize),
++}
++
++fn lex(text: &str) -> Result<Vec<Piece>, ParseError> {
++    let mut pieces = Vec::new();
++    let bytes = text.as_bytes();
++    let mut index = 0usize;
++    while index < bytes.len() {
++        let byte = bytes.get(index).copied().unwrap_or(b' ');
++        if byte.is_ascii_whitespace() {
++            index = index.saturating_add(1);
++            continue;
++        }
++        if byte == b'"' {
++            let start = index;
++            index = index.saturating_add(1);
++            let mut words = Vec::new();
++            let mut current = String::new();
++            let mut closed = false;
++            while index < bytes.len() {
++                let byte = bytes.get(index).copied().unwrap_or(b' ');
++                if byte == b'"' {
++                    if !current.is_empty() {
++                        words.push(std::mem::take(&mut current));
++                    }
++                    closed = true;
++                    index = index.saturating_add(1);
++                    break;
++                }
++                if byte.is_ascii_alphanumeric() {
++                    current.push((byte as char).to_ascii_lowercase());
++                } else if byte.is_ascii_whitespace() {
++                    if !current.is_empty() {
++                        words.push(std::mem::take(&mut current));
++                    }
++                } else {
++                    return Err(ParseError {
++                        offset: index,
++                        message: format!("unexpected character `{}` in a phrase", byte as char),
++                    });
++                }
++                index = index.saturating_add(1);
++            }
++            if !closed {
++                return Err(ParseError {
++                    offset: start,
++                    message: "unterminated phrase".to_owned(),
++                });
++            }
++            if words.is_empty() {
++                return Err(ParseError {
++                    offset: start,
++                    message: "an empty phrase matches nothing".to_owned(),
++                });
++            }
++            pieces.push(Piece::Phrase(words, start));
++            continue;
++        }
++        if byte.is_ascii_alphanumeric() {
++            let start = index;
++            let mut word = String::new();
++            while index < bytes.len() {
++                let byte = bytes.get(index).copied().unwrap_or(b' ');
++                if byte.is_ascii_alphanumeric() {
++                    word.push((byte as char).to_ascii_lowercase());
++                    index = index.saturating_add(1);
++                } else {
++                    break;
++                }
++            }
++            pieces.push(Piece::Word(word, start));
++            continue;
++        }
++        return Err(ParseError {
++            offset: index,
++            message: format!("unexpected character `{}`", byte as char),
++        });
++    }
++    Ok(pieces)
++}
++
++struct Parser {
++    pieces: Vec<Piece>,
++    cursor: usize,
++    end: usize,
++}
++
++impl Parser {
++    fn word_at<'a>(&self, piece: &'a Piece) -> Option<&'a str> {
++        match piece {
++            Piece::Word(word, _) => Some(word.as_str()),
++            Piece::Phrase(_, _) => None,
++        }
++    }
++
++    fn peek_operator(&self, operator: &str) -> bool {
++        self.pieces
++            .get(self.cursor)
++            .and_then(|piece| self.word_at(piece))
++            .is_some_and(|word| word == operator)
++    }
++
++    fn offset_here(&self) -> usize {
++        self.pieces
++            .get(self.cursor)
++            .map_or(self.end, |piece| match piece {
++                Piece::Word(_, offset) | Piece::Phrase(_, offset) => *offset,
++            })
++    }
++
++    fn parse_or(&mut self) -> Result<Query, ParseError> {
++        let mut left = self.parse_and()?;
++        while self.peek_operator("or") {
++            self.cursor = self.cursor.saturating_add(1);
++            let right = self.parse_and()?;
++            left = Query::Or(Box::new(left), Box::new(right));
++        }
++        Ok(left)
++    }
++
++    fn parse_and(&mut self) -> Result<Query, ParseError> {
++        let mut left = self.parse_not()?;
++        while self.peek_operator("and") {
++            self.cursor = self.cursor.saturating_add(1);
++            let right = self.parse_not()?;
++            left = Query::And(Box::new(left), Box::new(right));
++        }
++        Ok(left)
++    }
++
++    fn parse_not(&mut self) -> Result<Query, ParseError> {
++        if self.peek_operator("not") {
++            self.cursor = self.cursor.saturating_add(1);
++            let inner = self.parse_not()?;
++            return Ok(Query::Not(Box::new(inner)));
++        }
++        self.parse_primary()
++    }
++
++    fn parse_primary(&mut self) -> Result<Query, ParseError> {
++        let offset = self.offset_here();
++        let Some(piece) = self.pieces.get(self.cursor).cloned() else {
++            return Err(ParseError {
++                offset,
++                message: "expected a term or a phrase".to_owned(),
++            });
++        };
++        match piece {
++            Piece::Phrase(words, _) => {
++                self.cursor = self.cursor.saturating_add(1);
++                Ok(Query::Phrase(words))
++            }
++            Piece::Word(word, _) => {
++                if matches!(word.as_str(), "and" | "or" | "not") {
++                    return Err(ParseError {
++                        offset,
++                        message: format!("`{word}` is an operator here, not a term"),
++                    });
++                }
++                self.cursor = self.cursor.saturating_add(1);
++                Ok(Query::Term(word))
++            }
++        }
++    }
++}
++
+ /// Parse one query, or say at which byte offset it went wrong.
+ ///
+ /// # Errors
+ ///
+ /// [`ParseError`] with the byte offset of the unexpected character or the missing operand.
+ pub fn parse(text: &str) -> Result<Query, ParseError> {
+-    let _ = text;
+-    todo!("lex and parse terms, phrases, not/and/or with precedence; errors carry their offset")
++    let pieces = lex(text)?;
++    let mut parser = Parser {
++        pieces,
++        cursor: 0,
++        end: text.len(),
++    };
++    if parser.pieces.is_empty() {
++        return Err(ParseError {
++            offset: 0,
++            message: "an empty query matches nothing".to_owned(),
++        });
++    }
++    let query = parser.parse_or()?;
++    if parser.cursor < parser.pieces.len() {
++        return Err(ParseError {
++            offset: parser.offset_here(),
++            message: "expected `and`, `or` or the end of the query".to_owned(),
++        });
++    }
++    Ok(query)
+ }
+ 
++fn matches(index: &Index, query: &Query) -> BTreeSet<u64> {
++    match query {
++        Query::Term(term) => index
++            .postings(term)
++            .into_iter()
++            .map(|posting| posting.doc)
++            .collect(),
++        Query::Phrase(words) => phrase_matches(index, words),
++        Query::And(left, right) => matches(index, left)
++            .intersection(&matches(index, right))
++            .copied()
++            .collect(),
++        Query::Or(left, right) => matches(index, left)
++            .union(&matches(index, right))
++            .copied()
++            .collect(),
++        Query::Not(inner) => {
++            let all: BTreeSet<u64> = index.doc_ids().into_iter().collect();
++            let inside = matches(index, inner);
++            all.difference(&inside).copied().collect()
++        }
++    }
++}
++
++fn phrase_matches(index: &Index, words: &[String]) -> BTreeSet<u64> {
++    let mut docs = BTreeSet::new();
++    let Some((first, rest)) = words.split_first() else {
++        return docs;
++    };
++    for posting in index.postings(first) {
++        'positions: for &start in &posting.positions {
++            for (offset, word) in rest.iter().enumerate() {
++                let wanted = start.saturating_add(offset).saturating_add(1);
++                let next = index.postings(word);
++                let Some(found) = next.iter().find(|candidate| candidate.doc == posting.doc) else {
++                    continue 'positions;
++                };
++                if !found.positions.contains(&wanted) {
++                    continue 'positions;
++                }
++            }
++            docs.insert(posting.doc);
++            break;
++        }
++    }
++    docs
++}
++
+ /// Run a parsed query against an index; the matching document ids, ascending.
+ #[must_use]
+ pub fn execute(index: &Index, query: &Query) -> Vec<u64> {
+-    let _ = (index, query);
+-    todo!("evaluate terms, phrases, and/or/not against the index")
++    matches(index, query).into_iter().collect()
+ }

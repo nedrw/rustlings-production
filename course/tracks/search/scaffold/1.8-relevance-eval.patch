@@ -1,0 +1,106 @@
+--- /dev/null
++++ b/src/eval.rs
+@@ -0,0 +1,58 @@
++//! Relevance evaluation: precision@k, MRR and nDCG@k over a fixed judgment set.
++//!
++//! `search/1.8-relevance-eval` is the operate step of the track: a ranking is not good because it
++//! looks good, but because it scores well on judgments someone wrote down. The three metrics are
++//! the standard ones and each has a hand-computable definition:
++//!
++//! * **precision@k** — how many of the first `k` results are relevant, divided by `k`;
++//! * **MRR** — one over the position of the first relevant result, or 0 when none is found;
++//! * **nDCG@k** — the graded relevance discounted by `log2(rank + 1)`, divided by the best
++//!   possible ordering of the same grades.
++//!
++//! All three take a *judgment set*: document id to grade (0 = not judged relevant). Changing the
++//! index or the ranking and re-running the same set is the regression gate the runbook describes.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use std::collections::{BTreeMap, BTreeSet};
++
++/// What one ranking scored against one judgment set.
++#[derive(Debug, Clone, PartialEq)]
++pub struct Report {
++    /// Relevance among the top `k`, divided by `k`.
++    pub precision: f64,
++    /// Reciprocal rank of the first relevant document.
++    pub mrr: f64,
++    /// Discounted cumulative gain over the ideal ordering, at `k`.
++    pub ndcg: f64,
++}
++
++/// Fraction of the top `k` that is relevant; `0.0` when `k` is zero.
++#[must_use]
++pub fn precision_at_k(ranked: &[u64], relevant: &BTreeSet<u64>, k: usize) -> f64 {
++    let _ = (ranked, relevant, k);
++    todo!("relevant documents in the top k, divided by k")
++}
++
++/// One over the rank of the first relevant document, or `0.0` when none is ranked.
++#[must_use]
++pub fn mrr(ranked: &[u64], relevant: &BTreeSet<u64>) -> f64 {
++    let _ = (ranked, relevant);
++    todo!("the reciprocal rank of the first relevant document")
++}
++
++/// nDCG@k over graded relevance (`0` grades count as not relevant).
++#[must_use]
++pub fn ndcg_at_k(ranked: &[u64], grades: &BTreeMap<u64, u32>, k: usize) -> f64 {
++    let _ = (ranked, grades, k);
++    todo!("DCG over the ideal ordering at k")
++}
++
++/// Evaluate a ranking against a judgment set at `k`.
++#[must_use]
++pub fn evaluate(ranked: &[u64], grades: &BTreeMap<u64, u32>, k: usize) -> Report {
++    let _ = (ranked, grades, k);
++    todo!("precision, MRR and nDCG together")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,6 +14,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may only
+ // *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod eval;
+ pub mod incremental;
+ pub mod index;
+ pub mod query;
+--- /dev/null
++++ b/docs/relevance.md
+@@ -0,0 +1,32 @@
++# Relevance: the judgment set, the metrics, and the regression gate
++
++This page is the runbook half of `search/1.8-relevance-eval`. A ranking is not better because it
++looks better on one query; it is better when it scores higher on judgments somebody wrote down.
++
++## The judgments
++
++A **judgment set** maps a document id to a grade for a query: `0` (or absent) means not relevant,
++higher numbers mean more relevant. The set is checked in beside the engine: every ranking change is
++measured against the same judgments, so two runs are comparable.
++
++## The metrics
++
++- **precision@k** — the fraction of the first `k` results that are relevant, divided by `k`;
++- **MRR** — one over the rank of the first relevant result, or `0` when none is found;
++- **nDCG** at `k` — graded relevance discounted by `log2(rank + 1)`, divided by the ideal ordering
++  of the same grades.
++
++The numbers are deterministic: the same ranked list and the same grades always give the same
++report. The runbook records the report for every release so a drop is visible in a diff.
++
++## The regression gate
++
++Before a ranking change ships:
++
++1. run `evaluate(ranked, grades, k)` on the judgment set;
++2. compare with the recorded baseline — precision, MRR and nDCG must not drop;
++3. if a metric drops, say which query and which judgment set; a relevance change is a product
++   decision, not a tuning accident.
++
++A metric without its judgment set is a number nobody can audit; a judgment set without a runbook is
++a test nobody runs.

@@ -1,0 +1,30 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -37,6 +37,25 @@
+ /// Analyze `text`: lowercase ASCII alphanumeric runs become terms, with positions from 0.
+ #[must_use]
+ pub fn analyze(text: &str) -> Vec<Token> {
+-    let _ = text;
+-    todo!("lowercase ASCII alphanumeric runs become terms with positions from 0")
++    let mut tokens: Vec<Token> = Vec::new();
++    let mut current = String::new();
++    for character in text.chars() {
++        if character.is_ascii_alphanumeric() {
++            current.push(character.to_ascii_lowercase());
++        } else if !current.is_empty() {
++            let position = tokens.len();
++            tokens.push(Token {
++                term: std::mem::take(&mut current),
++                position,
++            });
++        }
++    }
++    if !current.is_empty() {
++        let position = tokens.len();
++        tokens.push(Token {
++            term: current,
++            position,
++        });
++    }
++    tokens
+ }

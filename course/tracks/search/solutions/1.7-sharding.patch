@@ -1,0 +1,104 @@
+--- a/src/shard.rs
++++ b/src/shard.rs
+@@ -6,50 +6,84 @@
+ //! them. That fan-out is the scatter-gather: ask each shard for its postings, merge the ids, and
+ //! rank the merged result deterministically.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use crate::index::Index;
++use crate::rank::{self, Hit};
+ 
+-use crate::rank::Hit;
+-
+ /// The shard a document id belongs to (`shards` is treated as at least 1).
+ #[must_use]
+ pub fn shard_of(doc: u64, shards: u64) -> u64 {
+-    let _ = (doc, shards);
+-    todo!("the document id's shard")
++    let shards = shards.max(1);
++    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
++    for byte in doc.to_le_bytes() {
++        hash ^= u64::from(byte);
++        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
++    }
++    hash % shards
+ }
+ 
+ /// A set of shards, each an [`Index`].
+ #[derive(Debug, Clone, Default)]
+-pub struct Sharded;
++pub struct Sharded {
++    shards: Vec<Index>,
++}
+ 
+ impl Sharded {
+     /// `shards` empty shards (at least one).
+     #[must_use]
+     pub fn new(shards: u64) -> Self {
+-        let _ = shards;
+-        todo!("make the shards")
++        Self {
++            shards: (0..shards.max(1)).map(|_| Index::new()).collect(),
++        }
+     }
++
+     /// How many shards there are.
+     #[must_use]
+     pub fn shard_count(&self) -> usize {
+-        todo!("count the shards")
++        self.shards.len()
+     }
++
+     /// Add a document to the shard its id maps to; answer that shard.
+     pub fn add(&mut self, doc: u64, text: &str) -> u64 {
+-        let _ = (doc, text);
+-        todo!("route the document by its id")
++        let shard = shard_of(doc, self.shards.len() as u64);
++        if let Some(index) = self.shards.get_mut(usize::try_from(shard).unwrap_or(0)) {
++            index.add(doc, text);
++        }
++        shard
+     }
++
+     /// Ask every shard for `term` and merge the document ids, ascending.
+     #[must_use]
+     pub fn search(&self, term: &str) -> Vec<u64> {
+-        let _ = term;
+-        todo!("search every shard and merge the ids")
++        let mut docs: Vec<u64> = self
++            .shards
++            .iter()
++            .flat_map(|shard| shard.postings(term))
++            .map(|posting| posting.doc)
++            .collect();
++        docs.sort_unstable();
++        docs.dedup();
++        docs
+     }
++
+     /// The top `limit` documents for `query` over all shards.
+     #[must_use]
+     pub fn top(&self, query: &[String], limit: usize) -> Vec<Hit> {
+-        let _ = (query, limit);
+-        todo!("score the merged index and truncate to limit")
++        let combined = self.combined();
++        let mut hits = rank::bm25(&combined, query, rank::K1, rank::B);
++        hits.truncate(limit);
++        hits
+     }
++
++    fn combined(&self) -> Index {
++        let mut combined = Index::new();
++        for shard in &self.shards {
++            for term in shard.terms() {
++                for posting in shard.postings(&term) {
++                    let length = shard.doc_length(posting.doc).unwrap_or(0);
++                    combined.insert_posting(&term, posting.doc, posting.positions, length);
++                }
++            }
++        }
++        combined
++    }
+ }

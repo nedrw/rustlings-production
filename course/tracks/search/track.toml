@@ -1,0 +1,245 @@
+# T11 `search` — an inverted index you can explain (8 steps), see `docs/curriculum.md` §16.
+#
+# Conventions: see the header of `mailer/track.toml`; they are the same for every track.
+#
+# The project is a library with a thin binary. Nothing reads a clock: scores are formulas, order is
+# broken by document id, and every number can be computed by hand in a test.
+
+format_version = 1
+id = "search"
+index = 11
+title = "Search — an inverted index you can explain"
+
+# The learner's workspace for this track. Each track is its own cargo workspace (plan §3 D6).
+project = "app/search"
+
+# Exit capabilities (curriculum.md §5): whatever else happens, these are established here.
+exit = [
+    "search/analysis@apply",
+    "search/inverted-index@apply",
+    "search/bm25@apply",
+]
+
+# The track name in other languages; the source title above stays the fallback.
+[localized_titles]
+zh-Hans = "Search —— 一个能解释的倒排索引"
+
+
+
+[[step]]
+id = "1.1-analysis"
+title = "Analysis turns text into the terms a lookup will use"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.1-analysis.md"
+time_hint = "60m"
+concepts = ["tokenizer", "normalization", "token position"]
+teaches = ["search/analysis@apply"]
+requires = []
+run = { cmd = "cargo test -p search --test spec_analysis" }
+spec = ["spec/1.1/analysis.rs"]
+scaffold = "skeleton"
+solution = "solutions/1.1-analysis.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+]
+
+
+
+[[step]]
+id = "1.2-inverted-index"
+title = "An inverted index maps each term to the documents and positions it lives at"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.2-inverted-index.md"
+time_hint = "75m"
+concepts = ["inverted index", "posting list", "document length"]
+teaches = ["search/inverted-index@apply"]
+requires = ["search/analysis@apply"]
+run = { cmd = "cargo test -p search --test spec_inverted_index" }
+spec = ["spec/1.2/inverted_index.rs"]
+scaffold = "scaffold/1.2-inverted-index.patch"
+solution = "solutions/1.2-inverted-index.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.3-query-language"
+title = "A query is a grammar, and a bad query names its offset"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.3-query-language.md"
+time_hint = "90m"
+concepts = ["query grammar", "precedence", "phrase query"]
+teaches = ["search/query-language@apply"]
+requires = ["search/inverted-index@apply"]
+run = { cmd = "cargo test -p search --test spec_query_language" }
+spec = ["spec/1.3/query_language.rs"]
+scaffold = "scaffold/1.3-query-language.patch"
+solution = "solutions/1.3-query-language.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.4-bm25"
+title = "Ranking is a formula with a length bias, and a tie-break you can predict"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.4-bm25.md"
+time_hint = "75m"
+concepts = ["BM25", "inverse document frequency", "tie-break"]
+teaches = ["search/bm25@apply"]
+requires = ["search/inverted-index@apply"]
+run = { cmd = "cargo test -p search --test spec_bm25" }
+spec = ["spec/1.4/bm25.rs"]
+scaffold = "scaffold/1.4-bm25.patch"
+solution = "solutions/1.4-bm25.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.5-incremental-index"
+title = "A snapshot is what a reader sees while the writer keeps going"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.5-incremental-index.md"
+time_hint = "75m"
+concepts = ["snapshot isolation", "tombstone", "refresh"]
+teaches = ["search/incremental-index@apply"]
+requires = ["search/inverted-index@apply"]
+run = { cmd = "cargo test -p search --test spec_incremental_index" }
+spec = ["spec/1.5/incremental_index.rs"]
+scaffold = "scaffold/1.5-incremental-index.patch"
+solution = "solutions/1.5-incremental-index.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.6-segment-merge"
+title = "Merging segments keeps search the same while the count stays bounded"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.6-segment-merge.md"
+time_hint = "75m"
+concepts = ["segment", "merge policy", "write amplification"]
+teaches = ["search/segment-merge@design"]
+requires = ["search/incremental-index@apply"]
+run = { cmd = "cargo test -p search --test spec_segment_merge" }
+spec = ["spec/1.6/segment_merge.rs"]
+scaffold = "scaffold/1.6-segment-merge.patch"
+solution = "solutions/1.6-segment-merge.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.7-sharding"
+title = "A shard is decided by the key, and the answer is gathered from all of them"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.7-sharding.md"
+time_hint = "75m"
+concepts = ["shard routing", "scatter-gather", "top-k merge"]
+teaches = ["search/sharding@apply"]
+requires = ["search/inverted-index@apply", "search/bm25@apply"]
+run = { cmd = "cargo test -p search --test spec_sharding" }
+spec = ["spec/1.7/sharding.rs"]
+scaffold = "scaffold/1.7-sharding.patch"
+solution = "solutions/1.7-sharding.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.8-relevance-eval"
+title = "Relevance is measured against a judgment set, not an opinion"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/search/1.8-relevance-eval.md"
+time_hint = "75m"
+concepts = ["judgment set", "nDCG", "MRR", "precision@k"]
+teaches = ["search/relevance-eval@operate"]
+requires = ["search/bm25@apply"]
+run = { cmd = "cargo test -p search --test spec_relevance_eval" }
+spec = ["spec/1.8/relevance_eval.rs"]
+scaffold = "scaffold/1.8-relevance-eval.patch"
+solution = "solutions/1.8-relevance-eval.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]

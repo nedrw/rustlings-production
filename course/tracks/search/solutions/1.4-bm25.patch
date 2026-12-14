@@ -1,0 +1,66 @@
+--- a/src/rank.rs
++++ b/src/rank.rs
+@@ -6,9 +6,7 @@
+ //! as the document grows longer than average (`b`). Every constant is a parameter, and ties are
+ //! broken by document id so the same corpus always produces the same list.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use std::collections::BTreeMap;
+ 
+ use crate::index::Index;
+ 
+@@ -29,8 +27,9 @@
+ /// The BM25 inverse document frequency: a term in `df` of `documents` documents.
+ #[must_use]
+ pub fn idf(df: u64, documents: u64) -> f64 {
+-    let _ = (df, documents);
+-    todo!("ln(1 + (N - df + 0.5) / (df + 0.5))")
++    let df = df as f64;
++    let documents = documents as f64;
++    (1.0 + (documents - df + 0.5) / (df + 0.5)).ln()
+ }
+ 
+ /// Score and rank the documents matching `query` with BM25(`k1`, `b`).
+@@ -40,6 +39,38 @@
+ /// nothing.
+ #[must_use]
+ pub fn bm25(index: &Index, query: &[String], k1: f64, b: f64) -> Vec<Hit> {
+-    let _ = (index, query, k1, b);
+-    todo!("the BM25 score per matching document, sorted with the document-id tie-break")
++    let documents = index.len();
++    if documents == 0 || query.is_empty() {
++        return Vec::new();
++    }
++    let average = index.avg_length().max(f64::EPSILON);
++    let mut scores: BTreeMap<u64, f64> = BTreeMap::new();
++    for term in query {
++        let postings = index.postings(term);
++        let df = postings.len() as u64;
++        if df == 0 {
++            continue;
++        }
++        let idf = idf(df, documents as u64);
++        for posting in postings {
++            let tf = posting.positions.len() as f64;
++            let length = index.doc_length(posting.doc).unwrap_or(0) as f64;
++            let denominator = tf + k1 * (1.0 - b + b * length / average);
++            if denominator > 0.0 {
++                let contribution = idf * (tf * (k1 + 1.0)) / denominator;
++                *scores.entry(posting.doc).or_insert(0.0) += contribution;
++            }
++        }
++    }
++    let mut hits: Vec<Hit> = scores
++        .into_iter()
++        .map(|(doc, score)| Hit { doc, score })
++        .collect();
++    hits.sort_by(|left, right| {
++        right
++            .score
++            .total_cmp(&left.score)
++            .then_with(|| left.doc.cmp(&right.doc))
++    });
++    hits
+ }

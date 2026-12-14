@@ -1,0 +1,72 @@
+--- /dev/null
++++ b/src/query.rs
+@@ -0,0 +1,59 @@
++//! The query language: terms, phrases, NOT / AND / OR — and errors that name their offset.
++//!
++//! `search/1.3-query-language` turns the index into something a person can ask questions of. The
++//! grammar is small on purpose: words, a quoted phrase, and the three Boolean operators with the
++//! usual precedence (`not` binds tightest, then `and`, then `or`, all left-associative). A syntax
++//! error carries the byte offset it was found at; an error without a position is a riddle.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::index::Index;
++
++/// A parsed query.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Query {
++    /// One term.
++    Term(String),
++    /// Consecutive terms in order.
++    Phrase(Vec<String>),
++    /// Both sides must match.
++    And(Box<Query>, Box<Query>),
++    /// Either side may match.
++    Or(Box<Query>, Box<Query>),
++    /// Everything except what the inner query matches.
++    Not(Box<Query>),
++}
++
++/// A syntax error and the byte offset it was found at.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ParseError {
++    /// Byte offset in the query text.
++    pub offset: usize,
++    /// What was wrong.
++    pub message: String,
++}
++
++impl std::fmt::Display for ParseError {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        write!(formatter, "at byte {}: {}", self.offset, self.message)
++    }
++}
++
++/// Parse one query, or say at which byte offset it went wrong.
++///
++/// # Errors
++///
++/// [`ParseError`] with the byte offset of the unexpected character or the missing operand.
++pub fn parse(text: &str) -> Result<Query, ParseError> {
++    let _ = text;
++    todo!("lex and parse terms, phrases, not/and/or with precedence; errors carry their offset")
++}
++
++/// Run a parsed query against an index; the matching document ids, ascending.
++#[must_use]
++pub fn execute(index: &Index, query: &Query) -> Vec<u64> {
++    let _ = (index, query);
++    todo!("evaluate terms, phrases, and/or/not against the index")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -15,6 +15,7 @@
+ // *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod index;
++pub mod query;
+ // kiln:scaffold:end
+ 
+ /// One document: its id and its text.

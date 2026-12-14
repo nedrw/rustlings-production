@@ -1,0 +1,58 @@
+--- /dev/null
++++ b/src/rank.rs
+@@ -0,0 +1,45 @@
++//! BM25: a ranking formula with length normalization and a predictable tie-break.
++//!
++//! `search/1.4-bm25` is where the index starts returning an order instead of a set. The formula is
++//! the classic one: a term's contribution grows with how often it appears in a document (saturated
++//! by `k1`) and with how rare it is across the corpus (its inverse document frequency), and shrinks
++//! as the document grows longer than average (`b`). Every constant is a parameter, and ties are
++//! broken by document id so the same corpus always produces the same list.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::index::Index;
++
++/// Default term-frequency saturation.
++pub const K1: f64 = 1.2;
++/// Default length-normalization weight.
++pub const B: f64 = 0.75;
++
++/// One ranked hit.
++#[derive(Debug, Clone, PartialEq)]
++pub struct Hit {
++    /// The document id.
++    pub doc: u64,
++    /// Its score under the formula.
++    pub score: f64,
++}
++
++/// The BM25 inverse document frequency: a term in `df` of `documents` documents.
++#[must_use]
++pub fn idf(df: u64, documents: u64) -> f64 {
++    let _ = (df, documents);
++    todo!("ln(1 + (N - df + 0.5) / (df + 0.5))")
++}
++
++/// Score and rank the documents matching `query` with BM25(`k1`, `b`).
++///
++/// Terms that do not occur contribute nothing. Documents with no matching term are absent. The
++/// order is score descending, then document id ascending; the empty corpus or empty query ranks
++/// nothing.
++#[must_use]
++pub fn bm25(index: &Index, query: &[String], k1: f64, b: f64) -> Vec<Hit> {
++    let _ = (index, query, k1, b);
++    todo!("the BM25 score per matching document, sorted with the document-id tie-break")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -16,6 +16,7 @@
+ // kiln:scaffold:begin
+ pub mod index;
+ pub mod query;
++pub mod rank;
+ // kiln:scaffold:end
+ 
+ /// One document: its id and its text.

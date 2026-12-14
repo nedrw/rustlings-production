@@ -1,0 +1,94 @@
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -12,10 +12,6 @@
+ //! All three take a *judgment set*: document id to grade (0 = not judged relevant). Changing the
+ //! index or the ranking and re-running the same set is the regression gate the runbook describes.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use std::collections::{BTreeMap, BTreeSet};
+ 
+ /// What one ranking scored against one judgment set.
+@@ -32,27 +28,72 @@
+ /// Fraction of the top `k` that is relevant; `0.0` when `k` is zero.
+ #[must_use]
+ pub fn precision_at_k(ranked: &[u64], relevant: &BTreeSet<u64>, k: usize) -> f64 {
+-    let _ = (ranked, relevant, k);
+-    todo!("relevant documents in the top k, divided by k")
++    if k == 0 {
++        return 0.0;
++    }
++    let hits = ranked
++        .iter()
++        .take(k)
++        .filter(|doc| relevant.contains(doc))
++        .count();
++    hits as f64 / k as f64
+ }
+ 
+ /// One over the rank of the first relevant document, or `0.0` when none is ranked.
+ #[must_use]
+ pub fn mrr(ranked: &[u64], relevant: &BTreeSet<u64>) -> f64 {
+-    let _ = (ranked, relevant);
+-    todo!("the reciprocal rank of the first relevant document")
++    ranked
++        .iter()
++        .position(|doc| relevant.contains(doc))
++        .map_or(0.0, |index| 1.0 / (index as f64 + 1.0))
+ }
+ 
+ /// nDCG@k over graded relevance (`0` grades count as not relevant).
+ #[must_use]
+ pub fn ndcg_at_k(ranked: &[u64], grades: &BTreeMap<u64, u32>, k: usize) -> f64 {
+-    let _ = (ranked, grades, k);
+-    todo!("DCG over the ideal ordering at k")
++    if k == 0 {
++        return 0.0;
++    }
++    let discount = |index: usize| (index as f64 + 2.0).log2();
++    let dcg: f64 = ranked
++        .iter()
++        .take(k)
++        .enumerate()
++        .map(|(index, doc)| {
++            let grade = f64::from(grades.get(doc).copied().unwrap_or(0));
++            if grade > 0.0 {
++                grade / discount(index)
++            } else {
++                0.0
++            }
++        })
++        .sum();
++    let mut ideal_grades: Vec<u32> = grades
++        .values()
++        .copied()
++        .filter(|grade| *grade > 0)
++        .collect();
++    ideal_grades.sort_unstable_by(|left, right| right.cmp(left));
++    let ideal: f64 = ideal_grades
++        .iter()
++        .take(k)
++        .enumerate()
++        .map(|(index, grade)| f64::from(*grade) / discount(index))
++        .sum();
++    if ideal > 0.0 { dcg / ideal } else { 0.0 }
+ }
+ 
+ /// Evaluate a ranking against a judgment set at `k`.
+ #[must_use]
+ pub fn evaluate(ranked: &[u64], grades: &BTreeMap<u64, u32>, k: usize) -> Report {
+-    let _ = (ranked, grades, k);
+-    todo!("precision, MRR and nDCG together")
++    let relevant: BTreeSet<u64> = grades
++        .iter()
++        .filter(|(_, grade)| **grade > 0)
++        .map(|(doc, _)| *doc)
++        .collect();
++    Report {
++        precision: precision_at_k(ranked, &relevant, k),
++        mrr: mrr(ranked, &relevant),
++        ndcg: ndcg_at_k(ranked, grades, k),
++    }
+ }

@@ -1,0 +1,68 @@
+--- /dev/null
++++ b/src/shard.rs
+@@ -0,0 +1,55 @@
++//! Sharding: a document's shard comes from its id; a query is sent to every shard and merged.
++//!
++//! `search/1.7-sharding` is the step that splits one index across several. The rule is a hash of
++//! the document id: the same id always lands on the same shard, so a lookup does not have to ask
++//! every shard where the document lives — but a *query* does, because the term may occur in any of
++//! them. That fan-out is the scatter-gather: ask each shard for its postings, merge the ids, and
++//! rank the merged result deterministically.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::rank::Hit;
++
++/// The shard a document id belongs to (`shards` is treated as at least 1).
++#[must_use]
++pub fn shard_of(doc: u64, shards: u64) -> u64 {
++    let _ = (doc, shards);
++    todo!("the document id's shard")
++}
++
++/// A set of shards, each an [`Index`].
++#[derive(Debug, Clone, Default)]
++pub struct Sharded;
++
++impl Sharded {
++    /// `shards` empty shards (at least one).
++    #[must_use]
++    pub fn new(shards: u64) -> Self {
++        let _ = shards;
++        todo!("make the shards")
++    }
++    /// How many shards there are.
++    #[must_use]
++    pub fn shard_count(&self) -> usize {
++        todo!("count the shards")
++    }
++    /// Add a document to the shard its id maps to; answer that shard.
++    pub fn add(&mut self, doc: u64, text: &str) -> u64 {
++        let _ = (doc, text);
++        todo!("route the document by its id")
++    }
++    /// Ask every shard for `term` and merge the document ids, ascending.
++    #[must_use]
++    pub fn search(&self, term: &str) -> Vec<u64> {
++        let _ = term;
++        todo!("search every shard and merge the ids")
++    }
++    /// The top `limit` documents for `query` over all shards.
++    #[must_use]
++    pub fn top(&self, query: &[String], limit: usize) -> Vec<Hit> {
++        let _ = (query, limit);
++        todo!("score the merged index and truncate to limit")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -19,6 +19,7 @@
+ pub mod query;
+ pub mod rank;
+ pub mod segment;
++pub mod shard;
+ // kiln:scaffold:end
+ 
+ /// One document: its id and its text.

@@ -271,6 +271,19 @@ requires = ["async/graceful-shutdown@apply", "db/atomic-claim@apply"]
 | `query/planner` | — | — | T10·1.5 | — |
 | `ops/index-maintenance` | — | — | — | T10·1.6 |
 
+### 3.14 搜索
+
+| 能力 | aware | apply | design | operate |
+| --- | --- | --- | --- | --- |
+| `search/analysis` | — | T11·1.1 | — | — |
+| `search/inverted-index` | — | T11·1.2 | — | — |
+| `search/query-language` | — | T11·1.3 | — | — |
+| `search/bm25` | — | T11·1.4 | — | — |
+| `search/incremental-index` | — | T11·1.5 | — | — |
+| `search/segment-merge` | — | — | T11·1.6 | — |
+| `search/sharding` | — | T11·1.7 | — | — |
+| `search/relevance-eval` | — | — | — | T11·1.8 |
+
 **这张表就是「不重复」的证明**：一个能力在四个深度上各只出现一次，跨 track 只是换项目、换难度、换失败模式。
 
 ## 4. 去重实例：同一能力的四次出现
@@ -331,6 +344,7 @@ flowchart TD
     T7 --> T8["T8 rpc 契约先行的 RPC 层（5 步，中）"]
     T8 --> T9["T9 platform 服务上线的那一层（7 步，中高）"]
     T9 --> T10["T10 sqlidx 小型 SQL 引擎（6 步，中高）"]
+    T10 --> T11["T11 search 倒排索引搜索引擎（8 步，中高）"]
     P["probe + drill 库（间隔重复）"] -.-> T1
     P -.-> T3
     P -.-> T4
@@ -351,6 +365,7 @@ probe/drill 与 track 解耦：任何深度都可以被抽查。
 | T8 `rpc` | T1 的 HTTP 契约 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用（`exit` 声明前两个） | 5 teach |
 | T9 `platform` | T1 的容器与配置 | 探针接线、滚动发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练（`exit` 声明前两个） | 7 teach |
 | T10 `sqlidx` | T1 的 SQL 读写 | 堆页、B-tree 索引、统计信息、代价模型、计划与 EXPLAIN、索引维护 | 6 teach |
+| T11 `search` | T1 的文本与集合习惯 | 分词、倒排索引、查询语言、BM25、增量段、段合并、分片、相关性评测 | 8 teach |
 
 ## 6. T1 `mailer`：邮件订阅微服务（22 步，**已交付**）
 
@@ -635,16 +650,33 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 1.5 | 计划与 EXPLAIN：选索引还是扫表 | `query/planner@design` | 等值走索引、范围走扫描；EXPLAIN 带估算行数；设计页写明代价模型的局限 |
 | 1.6 | 索引维护演练：漂移、重建与计划漂移 | `ops/index-maintenance@operate` | 审计报出缺失与悬挂键；重建后干净；计划漂移能告警；runbook 页 |
 
-## 16. probe 与 drill 库
+## 16. T11 `search`：倒排索引搜索引擎（8 步，已交付）
+
+题材：把文本分词、建倒排索引、解析布尔与短语查询、按 BM25 排序、用段与墓碑做增量、合并段、
+按文档哈希分片并汇聚 top-k，最后用一份判定集量相关性。没有网络、没有磁盘、没有时钟：打分是公式，
+顺序由文档 id 兜底，评测是确定的数字。
+
+| # | 步骤 | teaches | 过关条件（要点） |
+| --- | --- | --- | --- |
+| 1.1 | 分析：文本变成带位置的小写词 | `search/analysis@apply` | 标点与连字符切分、大小写折叠、位置从 0 递增 |
+| 1.2 | 倒排索引：词 → 文档与位置 | `search/inverted-index@apply` | 每个词的表按文档 id 有序；未知词空；重复词位置全 |
+| 1.3 | 查询语言：布尔、短语、NOT | `search/query-language@apply` | 优先级 NOT > AND > OR；短语连续；语法错误带字节偏移 |
+| 1.4 | BM25：长度归一化与可预测的平局 | `search/bm25@apply` | 公式可手算；同分按文档 id；未知词无命中 |
+| 1.5 | 增量索引：快照读旧、刷新见新 | `search/incremental-index@apply` | 未刷新不可见；删除在刷新后不复活；快照不可变 |
+| 1.6 | 段合并：结果不变、段数有界 | `search/segment-merge@design` | 合并前后 search 一致；超过阈值才合并；设计页 |
+| 1.7 | 分片：键决定归属，查询扇出汇聚 | `search/sharding@apply` | 同键同分片；查询覆盖全部分片；top-k 归并确定 |
+| 1.8 | 相关性评测：判定集上的 nDCG/MRR/precision | `search/relevance-eval@operate` | 指标与手算一致；空判定为零；runbook 页 |
+
+## 17. probe 与 drill 库
 
 - **probe**（3–10 分钟）：每个 (能力, 深度) 格位一个抽查题，用于 `kiln review --due` 的间隔重复，也用于 `kiln plan --fast` 的免修证明。
-  台账现在有 136 个能力、175 个格位，其中 105 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
-  （现有 133 道，T1–T10 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
+  台账现在有 144 个能力、183 个格位，其中 111 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
+  （现有 139 道，T1–T11 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
   `design`/`operate` 格位只在有值得重写的判断时出题，`kiln probe --check` 的覆盖率只强制 `apply`。
 - **drill**：纯机制训练（取消安全、`Pin`、`Buf`/`Bytes`、`dyn` 兼容性、迭代器适配器），按需插在 track 里；
   每个 drill 独立、可在 15 分钟内完成，不进任何项目。
 
-## 17. 课程如何组装（给未来的作者/翻译者）
+## 18. 课程如何组装（给未来的作者/翻译者）
 
 1. 新 track 的起点是**能力缺口**：先看台账缺什么深度，再设计项目，而不是先想项目
    （T1 是已交付的参考实现：[t1-mailer.md](t1-mailer.md) §5 列了可以照抄的模式）。
