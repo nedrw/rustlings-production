@@ -1,0 +1,163 @@
+--- a/src/lease.rs
++++ b/src/lease.rs
+@@ -1,7 +1,3 @@
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ //! One owner at a time, without consensus: a lease is a conditional write with an expiry.
+ //!
+ //! `meshkv/5.24-ownership-lease` turns `5.23`'s conditional bucket into the thing the rest of this
+@@ -20,7 +16,7 @@
+ 
+ use crate::bucket::{Bucket, Refusal};
+ use crate::cluster::NodeId;
+-use crate::error::Result;
++use crate::error::{Error, Result};
+ 
+ /// The lease record: who owns the key, at which epoch, until when.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -37,14 +33,17 @@
+     /// A lease for `owner`, at `epoch`, valid until `expires_at`.
+     #[must_use]
+     pub fn new(owner: NodeId, epoch: u64, expires_at: u64) -> Self {
+-        let _ = (owner, epoch, expires_at);
+-        todo!("a lease is a value: owner, epoch, expires_at")
++        Self {
++            owner,
++            epoch,
++            expires_at,
++        }
+     }
+ 
+     /// The stored text form: `owner|epoch|expires_at`.
+     #[must_use]
+     pub fn render(&self) -> String {
+-        todo!("render the lease as `owner|epoch|expires_at`")
++        format!("{}|{}|{}", self.owner.as_str(), self.epoch, self.expires_at)
+     }
+ 
+     /// Parse the stored text form.
+@@ -54,8 +53,33 @@
+     /// `Invalid` when the text is not `owner|epoch|expires_at`, a field does not parse, or the
+     /// epoch is 0.
+     pub fn parse(text: &str) -> Result<Self> {
+-        let _ = text;
+-        todo!("parse `owner|epoch|expires_at`; epoch 0 is not a lease")
++        let parts: Vec<&str> = text.split('|').collect();
++        let [owner, epoch, expires_at] = parts.as_slice() else {
++            return Err(Error::invalid(format!(
++                "`{text}` is not a lease: expected `owner|epoch|expires_at`"
++            )));
++        };
++        let owner = NodeId::parse(owner)?;
++        let epoch = epoch.parse::<u64>().map_err(|_| {
++            Error::invalid(format!(
++                "`{text}` is not a lease: `{epoch}` is not an epoch"
++            ))
++        })?;
++        let expires_at = expires_at.parse::<u64>().map_err(|_| {
++            Error::invalid(format!(
++                "`{text}` is not a lease: `{expires_at}` is not an expiry"
++            ))
++        })?;
++        if epoch == 0 {
++            return Err(Error::invalid(
++                "a lease epoch starts at 1 — epoch 0 is what a fencing store starts at, not an owner",
++            ));
++        }
++        Ok(Self {
++            owner,
++            epoch,
++            expires_at,
++        })
+     }
+ }
+ 
+@@ -105,8 +129,10 @@
+ ///
+ /// `Invalid` when the stored value is not a lease.
+ pub fn current<S: Bucket>(bucket: &S, key: &str) -> Result<Option<Lease>> {
+-    let _ = (bucket, key);
+-    todo!("read the record and parse it as a lease")
++    bucket
++        .read(key)
++        .map(|record| Lease::parse(&record.value))
++        .transpose()
+ }
+ 
+ /// Take the lease: create it when the key is free, or swap it when the old lease has expired.
+@@ -122,8 +148,42 @@
+     now: u64,
+     ttl: u64,
+ ) -> Result<Acquired> {
+-    let _ = (bucket, key, owner, now, ttl);
+-    todo!("create with epoch 1 when free; swap with epoch + 1 when expired")
++    let Some(record) = bucket.read(key) else {
++        let lease = Lease::new(owner.clone(), 1, now.saturating_add(ttl));
++        return match bucket.create(key, &lease.render()) {
++            Ok(_) => Ok(Acquired::Owned(lease)),
++            Err(Refusal::Exists) => Err(Error::invalid(
++                "the lease key appeared between the read and the create — retry",
++            )),
++            Err(refusal) => Err(Error::invalid(format!(
++                "the bucket refused a fresh lease: {refusal}"
++            ))),
++        };
++    };
++    let lease = Lease::parse(&record.value)?;
++    if now < lease.expires_at {
++        if lease.owner == *owner {
++            return Ok(Acquired::Owned(lease));
++        }
++        return Ok(Acquired::Busy {
++            owner: lease.owner,
++            expires_at: lease.expires_at,
++        });
++    }
++    let next = Lease::new(
++        owner.clone(),
++        lease.epoch.saturating_add(1),
++        now.saturating_add(ttl),
++    );
++    match bucket.swap(key, record.version, &next.render()) {
++        Ok(_) => Ok(Acquired::Owned(next)),
++        Err(Refusal::Version { .. }) => Err(Error::invalid(
++            "the lease changed between the read and the swap — retry",
++        )),
++        Err(refusal) => Err(Error::invalid(format!(
++            "the bucket refused the takeover: {refusal}"
++        ))),
++    }
+ }
+ 
+ /// Renew the lease: only its owner, only before it expires, and without changing its epoch.
+@@ -139,6 +199,26 @@
+     now: u64,
+     ttl: u64,
+ ) -> Result<Renewal> {
+-    let _ = (bucket, key, owner, now, ttl);
+-    todo!("only the owner, only before expiry, same epoch, later expires_at")
++    let Some(record) = bucket.read(key) else {
++        return Ok(Renewal::Lost(Lost::Missing));
++    };
++    let lease = Lease::parse(&record.value)?;
++    if lease.owner != *owner {
++        return Ok(Renewal::Lost(Lost::NotOwner { owner: lease.owner }));
++    }
++    if now >= lease.expires_at {
++        return Ok(Renewal::Lost(Lost::Expired {
++            expires_at: lease.expires_at,
++        }));
++    }
++    let renewed = Lease::new(owner.clone(), lease.epoch, now.saturating_add(ttl));
++    match bucket.swap(key, record.version, &renewed.render()) {
++        Ok(_) => Ok(Renewal::Renewed(renewed)),
++        Err(Refusal::Version { .. }) => Err(Error::invalid(
++            "the lease changed between the read and the swap — retry",
++        )),
++        Err(refusal) => Err(Error::invalid(format!(
++            "the bucket refused the renewal: {refusal}"
++        ))),
++    }
+ }

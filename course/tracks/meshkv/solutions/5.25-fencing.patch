@@ -1,0 +1,40 @@
+--- a/src/fencing.rs
++++ b/src/fencing.rs
+@@ -1,7 +1,3 @@
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ //! Fencing: the epoch is not a label, it is a gate the storage keeps.
+ //!
+ //! `meshkv/5.25-fencing` is the design step between the lease (`5.24`) and the drill (`5.26`). A
+@@ -14,7 +10,7 @@
+ //! refuses any write carrying an older one. The lease's `epoch` is the fencing token; writing
+ //! through a [`Fence`] is what makes the token do something.
+ 
+-use crate::error::Result;
++use crate::error::{Error, Result};
+ 
+ /// A storage node's memory of the highest epoch it accepted for one key.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+@@ -44,7 +40,18 @@
+     ///
+     /// `Invalid` naming the stale epoch and the one the store already holds.
+     pub fn accept(&mut self, epoch: u64) -> Result<()> {
+-        let _ = epoch;
+-        todo!("refuse an epoch older than the highest accepted; accept equal or newer; refuse 0")
++        if epoch == 0 {
++            return Err(Error::invalid(
++                "a write carrying epoch 0 has no lease behind it",
++            ));
++        }
++        if epoch < self.highest {
++            return Err(Error::invalid(format!(
++                "stale epoch {epoch}: this store already accepted epoch {}",
++                self.highest
++            )));
++        }
++        self.highest = epoch;
++        Ok(())
+     }
+ }

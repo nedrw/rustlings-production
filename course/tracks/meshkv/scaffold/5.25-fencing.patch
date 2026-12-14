@@ -1,0 +1,129 @@
+--- /dev/null
++++ b/src/fencing.rs
+@@ -0,0 +1,50 @@
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++//! Fencing: the epoch is not a label, it is a gate the storage keeps.
++//!
++//! `meshkv/5.25-fencing` is the design step between the lease (`5.24`) and the drill (`5.26`). A
++//! lease by itself cannot stop a node that pauses and wakes up: its clock says `now < expires_at`
++//! one moment before the pause, and the storage has to be able to say "your epoch is older than
++//! one I have already accepted" — otherwise the old owner's delayed write lands after the new
++//! owner's write and silently wins.
++//!
++//! The rule is one comparison: a store remembers the highest epoch it accepted for a key and
++//! refuses any write carrying an older one. The lease's `epoch` is the fencing token; writing
++//! through a [`Fence`] is what makes the token do something.
++
++use crate::error::Result;
++
++/// A storage node's memory of the highest epoch it accepted for one key.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
++pub struct Fence {
++    highest: u64,
++}
++
++impl Fence {
++    /// A fence that has accepted nothing yet (epoch 0 is the floor, not a lease).
++    #[must_use]
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    /// The highest epoch accepted so far.
++    #[must_use]
++    pub fn highest(&self) -> u64 {
++        self.highest
++    }
++
++    /// Accept a write carrying `epoch`; refuse anything older than what this store has seen.
++    ///
++    /// The same epoch is accepted again: one owner writes many times in one lease. Epoch 0 is
++    /// refused — it has no lease behind it.
++    ///
++    /// # Errors
++    ///
++    /// `Invalid` naming the stale epoch and the one the store already holds.
++    pub fn accept(&mut self, epoch: u64) -> Result<()> {
++        let _ = epoch;
++        todo!("refuse an epoch older than the highest accepted; accept equal or newer; refuse 0")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -27,6 +27,7 @@
+ pub mod client;
+ pub mod consistency;
+ pub mod drill;
++pub mod fencing;
+ pub mod idempotency;
+ pub mod kv;
+ pub mod lease;
+--- /dev/null
++++ b/docs/lease.md
+@@ -0,0 +1,63 @@
++# The lease, and the other way to coordinate
++
++Every step before `5.23` coordinated through the log: a leader ordered the writes and a majority
++committed them. This page is the design half of the other way — one shared object store, a
++**conditional write**, and a lease — and the honest comparison with what the track already built.
++
++## The lease
++
++A lease is one record in the bucket, `owner|epoch|expires_at`:
++
++- **acquiring** is a conditional write: `create` when the key is free (epoch 1) or `swap` at the
++  current version when the old lease has expired (epoch + 1);
++- **renewing** is a `swap` that keeps the epoch and moves `expires_at`; only the owner, only before
++  the expiry second (which is exclusive, like every deadline in this course);
++- **there is no membership list and no failure detector**: a node that pauses simply stops renewing,
++  and the next node's `swap` succeeds once `now >= expires_at`.
++
++The bucket must keep its word. `5.23`'s storage contract — four conditional writes, two of which
++must be refused — is what a node runs before it serves: a store where `create` overwrites or `swap`
++does not compare is a store where two owners can exist.
++
++## Fencing
++
++A lease alone is not enough, because the pause is on the *owner*, not on the clock. A node can
++read `now < expires_at`, be stopped for longer than the remaining lease, and wake up still
++believing it owns the key. Its `conditional write` would be too late to help.
++
++The fix is to make the epoch a **fencing token** the storage enforces. Every write carries the
++epoch the writer believes it owns; each storage node remembers the highest epoch it accepted for a
++key and refuses any write carrying an older one. The old owner's delayed write is then refused by
++the store, not argued away by the old owner's clock. Equal epochs are accepted again — one owner
++writes many times in one lease — and epoch 0 is refused, because no lease stands behind it.
++
++## Lease or Raft
++
++| question | lease on a conditional store | Raft log (`5.3`) |
++| --- | --- | --- |
++| who coordinates | whoever wins the compare-and-swap | the elected leader, for one term |
++| membership | none; the bucket is the only shared state | a cluster list and joint consensus (`5.5`) |
++| failure detection | none; expiry of a wall-clock lease | heartbeats and election timeouts |
++| what a pause does | the lease expires; another node swaps in with a higher epoch | a follower lags, comes back, catches up from the log |
++| the failure it leaves | a **split brain** window between expiry and the old owner noticing | two leaders in different terms, resolved by the majority rule |
++| what storage must provide | conditional write + fencing (compare-and-swap, max epoch) | an append-only log and a majority of durable replicas |
++| cost per write | one round trip to the bucket (or two: read then swap) | one round trip to a quorum, replication to a majority |
++
++Neither is a universal answer. Raft centralises every write through one leader and survives
++partitions by refusing the minority; a lease spreads coordination across any node that can reach
++the bucket and survives pauses by making the old owner's writes **stale** instead of impossible.
++Raft gives linearizable reads and ordered state (the track's `5.6`, `5.10`); the lease gives an
++ownership token that is cheap to check and needs no quorum.
++
++## When it is not enough
++
++- **The lease is a clock promise.** A lease longer than the pause it is supposed to cover, or a
++  bucket whose compare-and-swap is not conditional, turns the design back into two owners.
++- **Fencing only protects what checks it.** Every write path — the log, the cache, the side
++  effect — must carry the epoch; a path that skips the check is the split brain the page warns
++  about.
++- **No ordering.** The lease says who may write; it says nothing about the order of two writes by
++  the same owner. If the workload needs a total order, that is still the log's job.
++- **The bucket is a dependency.** A store that loses a conditional write under load, or accepts
++  one at the wrong version, takes the whole guarantee with it — hence the contract in `5.23` and
++  the drill in `5.26`.

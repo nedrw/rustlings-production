@@ -1,4 +1,4 @@
-# T5 `meshkv` — distributed KV on a consensus log (22 steps, optional), see `docs/curriculum.md` §10.
+# T5 `meshkv` — distributed KV on a consensus log (26 steps, optional), see `docs/curriculum.md` §10.
 #
 # Same conventions as the other four tracks (`kiln lint-caps` enforces them). Two things are
 # different here, both decisions rather than accidents (docs/m4-plan.md):
@@ -651,6 +651,118 @@ run = { cmd = "cargo test -p meshkv --test spec_consistency_audit" }
 spec = ["spec/5.22/consistency_audit.rs"]
 scaffold = "scaffold/5.22-consistency-audit.patch"
 solution = "solutions/5.22-consistency-audit.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@4",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@5",
+    "links",
+]
+
+
+[[step]]
+id = "5.23-conditional-write"
+title = "The bucket keeps its word first: conditional writes and the storage contract"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/meshkv/5.23-conditional-write.md"
+time_hint = "60m"
+concepts = ["conditional write", "compare-and-swap", "storage contract"]
+teaches = ["coordination/conditional-write@apply"]
+requires = []
+run = { cmd = "cargo test -p meshkv --test spec_conditional_write" }
+spec = ["spec/5.23/conditional_write.rs"]
+scaffold = "scaffold/5.23-conditional-write.patch"
+solution = "solutions/5.23-conditional-write.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@4",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@5",
+    "links",
+]
+
+
+[[step]]
+id = "5.24-ownership-lease"
+title = "One owner at a time: a lease is a conditional write with an expiry"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/meshkv/5.24-ownership-lease.md"
+time_hint = "75m"
+concepts = ["lease", "epoch", "takeover"]
+teaches = ["coordination/ownership-lease@apply"]
+requires = ["coordination/conditional-write@apply"]
+run = { cmd = "cargo test -p meshkv --test spec_ownership_lease" }
+spec = ["spec/5.24/ownership_lease.rs"]
+scaffold = "scaffold/5.24-ownership-lease.patch"
+solution = "solutions/5.24-ownership-lease.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@4",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@5",
+    "links",
+]
+
+
+[[step]]
+id = "5.25-fencing"
+title = "The epoch is a gate, not a label: fencing, and the other way to coordinate"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/meshkv/5.25-fencing.md"
+time_hint = "75m"
+concepts = ["fencing token", "epoch", "lease or Raft"]
+teaches = ["coordination/fencing@design"]
+requires = ["coordination/ownership-lease@apply", "dist/consensus@apply"]
+run = { cmd = "cargo test -p meshkv --test spec_fencing" }
+spec = ["spec/5.25/fencing.rs"]
+scaffold = "scaffold/5.25-fencing.patch"
+solution = "solutions/5.25-fencing.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@4",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@5",
+    "links",
+]
+
+
+[[step]]
+id = "5.26-split-brain-drill"
+title = "When the owner pauses, the lease does not: a split-brain drill"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/meshkv/5.26-split-brain-drill.md"
+time_hint = "90m"
+concepts = ["split brain", "fencing drill", "runbook"]
+teaches = ["coordination/split-brain@operate"]
+requires = ["coordination/fencing@design"]
+run = { cmd = "cargo test -p meshkv --test spec_split_brain_drill" }
+spec = ["spec/5.26/split_brain_drill.rs"]
+scaffold = "scaffold/5.26-split-brain-drill.patch"
+solution = "solutions/5.26-split-brain-drill.patch"
 gates = [
     "spec-integrity",
     "caps",

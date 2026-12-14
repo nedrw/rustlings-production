@@ -1,0 +1,157 @@
+--- /dev/null
++++ b/src/bucket.rs
+@@ -0,0 +1,144 @@
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++//! A conditional bucket: the object store is the only coordinator.
++//!
++//! `meshkv/5.23-conditional-write` is the step where this track changes philosophers. Every step
++//! before it coordinated through a log and a majority (`5.2`, `5.3`): a cluster that agrees on who
++//! the leader is, and a leader that orders the writes. This step starts the other half of the
++//! track: coordination with **no membership, no leader and no failure detector** — one shared
++//! object store, and one rule a write has to satisfy before the store accepts it.
++//!
++//! That rule is the *conditional write*. The bucket offers two of them:
++//!
++//! * `create(key, value)`: succeed only if the key is absent;
++//! * `swap(key, expected, value)`: succeed only if the key still holds version `expected`.
++//!
++//! An unconditional write cannot coordinate anything: two nodes that both write own the key as far
++//! as each of them can tell. The first thing a node does before it serves is therefore to **test
++//! the bucket**: four conditional writes, two of which must be refused. A bucket that lets them
++//! through is one where two owners can exist, and the node refuses to serve on it.
++
++use std::collections::BTreeMap;
++use std::fmt;
++
++use crate::error::Result;
++
++/// One record in the bucket: the value, and the version that wrote it.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Record {
++    /// The bytes the last successful write stored.
++    pub value: String,
++    /// Starts at 1 on `create`, and grows by one on every accepted `swap`.
++    pub version: u64,
++}
++
++/// Why a conditional write was refused.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Refusal {
++    /// `create` found the key already present.
++    Exists,
++    /// `swap` found no key at all.
++    Missing,
++    /// `swap` expected a version the key does not hold.
++    Version {
++        /// The version the writer believed was current.
++        expected: u64,
++        /// The version the bucket actually holds.
++        actual: u64,
++    },
++}
++
++impl fmt::Display for Refusal {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            Refusal::Exists => write!(f, "the key already exists"),
++            Refusal::Missing => write!(f, "the key does not exist"),
++            Refusal::Version { expected, actual } => {
++                write!(f, "expected version {expected}, found {actual}")
++            }
++        }
++    }
++}
++
++/// The two conditional writes a lease can be built on.
++///
++/// A backend that cannot honour the precondition has no business claiming either method: the
++/// contract below is what catches it.
++pub trait Bucket {
++    /// The current record for `key`, if there is one.
++    fn read(&self, key: &str) -> Option<Record>;
++
++    /// Create `key` with `value`; refuse when the key already exists.
++    ///
++    /// # Errors
++    ///
++    /// [`Refusal::Exists`] when the key is already there.
++    fn create(&mut self, key: &str, value: &str) -> std::result::Result<u64, Refusal>;
++
++    /// Replace `key`'s value when its version is still `expected`; refuse otherwise.
++    ///
++    /// # Errors
++    ///
++    /// [`Refusal::Missing`] when there is no key, or [`Refusal::Version`] when the version moved.
++    fn swap(&mut self, key: &str, expected: u64, value: &str) -> std::result::Result<u64, Refusal>;
++}
++
++/// The in-memory bucket the track uses: every rule of a conditional store, without a network.
++#[derive(Debug, Default, Clone, PartialEq, Eq)]
++pub struct MemoryBucket {
++    records: BTreeMap<String, Record>,
++}
++
++impl MemoryBucket {
++    /// An empty bucket.
++    #[must_use]
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    /// How many keys it holds.
++    #[must_use]
++    pub fn len(&self) -> usize {
++        self.records.len()
++    }
++
++    /// `true` when it holds nothing.
++    #[must_use]
++    pub fn is_empty(&self) -> bool {
++        self.records.is_empty()
++    }
++}
++
++impl Bucket for MemoryBucket {
++    fn read(&self, key: &str) -> Option<Record> {
++        let _ = key;
++        todo!("the bucket's read: the record under the key, if there is one")
++    }
++
++    fn create(&mut self, key: &str, value: &str) -> std::result::Result<u64, Refusal> {
++        let _ = (key, value);
++        todo!("create only when the key is absent")
++    }
++
++    fn swap(&mut self, key: &str, expected: u64, value: &str) -> std::result::Result<u64, Refusal> {
++        let _ = (key, expected, value);
++        todo!("swap only when the key still holds the expected version")
++    }
++}
++
++/// The storage contract: four conditional writes, two of which must be refused.
++///
++/// `scratch` is a key the caller dedicates to the probe (it is left behind at version 2). Running
++/// this before a node serves is what turns "the bucket is probably fine" into a check the node can
++/// refuse to start on.
++///
++/// # Errors
++///
++/// [`Error::Invalid`] naming which of the four writes broke the contract and what the bucket did
++/// instead — a store that overwrites, or swaps past a mismatched version, is not conditional.
++pub fn verify_storage<S: Bucket>(bucket: &mut S, scratch: &str) -> Result<()> {
++    let _ = (bucket, scratch);
++    todo!("four conditional writes, two of which must be refused")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -21,6 +21,7 @@
+ // (docs/authoring.md §5).
+ // kiln:scaffold:begin
+ pub mod audit;
++pub mod bucket;
+ pub mod budget;
+ pub mod chaos;
+ pub mod client;

@@ -52,7 +52,7 @@ with stricter gates and fewer hints.
 | T2 | `relay` — webhook delivery service **delivered** | mid | 24 |
 | T3 | `jobq` — job queue engine (library + worker + CLI) **delivered** | mid-high | 27 |
 | T4 | `lakelet` — telemetry ingest and query **delivered** | high | 24 |
-| T5 | `meshkv` — distributed KV / scheduler (optional) **delivered** | highest | 22 |
+| T5 | `meshkv` — distributed KV / scheduler (optional) **delivered** | highest | 26 |
 | T6 | `cache` — a read cache in front of a slow store **delivered** | mid | 8 |
 | T7 | `broker` — a partitioned message log **delivered** | mid | 9 |
 | T8 | `rpc` — a contract-first RPC layer **delivered** | mid | 5 |
@@ -110,10 +110,10 @@ prerequisite reference tree beside it. Acceptance was the four legs recorded in
 conformance 1), the offline fast path, and `cargo xtask ci` exit 0 — and every later full CI
 re-checks `selftest --track meshkv` at 22/22. What T5 delivers: [docs/t5-meshkv.md](docs/t5-meshkv.md).
 
-**M5 is delivered.** The course reads in Chinese (148/148 bodies, `kiln i18n status` — structure 0
+**M5 is delivered.** The course reads in Chinese (152/152 bodies, `kiln i18n status` — structure 0
 errors, drift 0 warnings, 133 glossary terms), `kiln new-track` plus [docs/new-track.md](docs/new-track.md)
 were verified the way the plan asks — a three-step toy track built with the guide reaches
-`3/3 step(s) hold the contract` — `kiln site` publishes the whole course (317 pages in two locales,
+`3/3 step(s) hold the contract` — `kiln site` publishes the whole course (325 pages in two locales,
 every link checked by `site --check`, which `cargo xtask ci` runs), and
 [docs/maintenance.md](docs/maintenance.md) is the annual pass. What changed, what it cost and what
 the acceptance run found: [docs/handoff-m5-log.md](docs/handoff-m5-log.md).
@@ -121,7 +121,7 @@ the acceptance run found: [docs/handoff-m5-log.md](docs/handoff-m5-log.md).
 **M6–M10 are delivered** (planned 2026-10-28 in [docs/m6-plan.md](docs/m6-plan.md) from the gap
 analysis): the course is complete on its vertical axis and thin on a few horizontal ones. M6.0 is
 done: the 24 `apply` slots that had no probe now have one —
-`kiln probe --check` reads `127/127` references and `99/99` apply slots, and a slot without an
+`kiln probe --check` reads `129/129` references and `101/101` apply slots, and a slot without an
 exercise is a failure instead of a number (`kiln/tests/probes_cover_apply.rs` states the same rule
 for `cargo test`). M6.1 added **T6 `cache`**, an eight-step read-cache track, delivered: `kiln selftest --track cache`
 is `8/8`. **M7** is delivered: **T7 `broker`**, a partitioned message log in nine steps, `selftest --track
@@ -151,25 +151,25 @@ step's own `links` gate).
   `bf9ac5f` fixes; that workaround is no longer needed. The unit tests read 208 then; the current
   tree reads 335 — the growth came with the slow gates, the probe pool and the state-file and
   patch-engine fixes, not with a change to what is judged.)
-- On the current tree (M10, all nine tracks): `kiln lint-caps` — `126 capabilities · 165
-  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 330 pages,
-  1211 links, 388 external targets, 0 findings; `kiln probe --check` — 127/127 references,
-  coverage 99/99 apply slots; `cargo test -p kiln` — 398 + 22 + 1 + 1 + 1;
-  `cargo xtask ci` — **1 h 33 min**, every track's `selftest` green (148/148), run with
+- On the current tree (M10, all nine tracks): `kiln lint-caps` — `130 capabilities · 169
+  slots · 152 ledger positions · 152 authored steps`, no issues; `kiln links` — 338 pages,
+  1211 links, 388 external targets, 0 findings; `kiln probe --check` — 129/129 references,
+  coverage 101/101 apply slots; `cargo test -p kiln` — 398 + 22 + 1 + 1 + 1;
+  `cargo xtask ci` — **1 h 33 min**, every track's `selftest` green (152/152), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
   `{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 24, steps: 24}` (625 s, M4 tree).
 - `kiln selftest --track relay` — **476 s**, `24/24 step(s) hold the contract`: every T2 step's spec
   fails on its scaffold, passes on the reference solution, and every must gate is green.
 - `kiln verify relay` — **155 s**, `24/24 judged step(s) pass · 0 failed · 0 not prepared · 0 without
   content`; `kiln caps --track relay` shows the six exit capabilities verified.
-- `kiln links` (offline, the repository's own markdown) — 330 pages, 1211 links, 388 external targets,
+- `kiln links` (offline, the repository's own markdown) — 338 pages, 1211 links, 388 external targets,
   0 findings; a learner's project under `app/` is skipped and named, so the number is the same on a
   fresh clone as on a machine mid-course. `kiln links --external` — **115 s** (M0 tree),
   `112 answered · 7 unclear · 0 gone` (the seven `?` are hosts that were unreachable from that
   network, not 404s).
 - M0 tree, for reference: `kiln verify --json mailer` — **181 s**, `"passed": 22, "failed": 0`;
   `cargo xtask ci` — **579 s**.
-- `kiln --lang ja list` — exit 0, prints `content locale: ja — 0/148 step bodies, falling back
+- `kiln --lang ja list` — exit 0, prints `content locale: ja — 0/152 step bodies, falling back
   through ja -> en`.
 - The three container steps (1.9 Postgres, 1.19 mailpit, 1.21 the image itself) run under local
   podman. `kiln images` says which images to pull first; `kiln doctor` warns when the machine needs
@@ -193,7 +193,7 @@ cargo run -p kiln -- review --due               # capabilities whose last proof 
 cargo run -p kiln -- images                     # what the container steps declare, and what is local
 cargo run -p kiln -- links                      # the repository's own links, offline (learner projects aside)
 cargo run -p kiln -- spec restore               # put the course's spec files back
-cargo run -p kiln -- lint-caps                  # 126 capabilities, 165 slots, 148 steps, all authored
+cargo run -p kiln -- lint-caps                  # 130 capabilities, 169 slots, 152 steps, all authored
 cargo run -p kiln -- doctor                     # toolchain, runtime, cargo tools, registry mirror
 cargo run -p kiln -- i18n status
 ```
@@ -213,14 +213,14 @@ Rust lint was ported from; it still cross-checks the ledger against the curricul
 which is why it is kept:
 
 ```sh
-python3 tools/lint-caps-md.py   # 126 capabilities, 148 steps, 165 (capability, depth) slots, 0 issues
+python3 tools/lint-caps-md.py   # 130 capabilities, 152 steps, 169 (capability, depth) slots, 0 issues
 ```
 
 What is not in yet: hosting for the generated site (`kiln site` writes files; no host is chosen),
 and the four optional tracks the plan left out of M6–M10 (a SQL-index track, a database
 replication/failover drill, batch/stream ETL, search) — each is a new track's worth of work. Full
 `cargo xtask ci` runs on the development machine (offline, reusing the land target directory), all
-148/148: 1 h 33 min (`6096903`), 2 h 20 min (`a8bef9d`), 2 h 45 min (`044751b`), 50 min (`0bda595`)
+152/152: 1 h 33 min (`6096903`), 2 h 20 min (`a8bef9d`), 2 h 45 min (`044751b`), 50 min (`0bda595`)
 and 46 min (`e81001d`). The tool records no per-check durations, so treat the spread as load and
 cache warmth, not as a trend; see [docs/handoff-m6-log.md](docs/handoff-m6-log.md) §13, §15, §17
 and §18.

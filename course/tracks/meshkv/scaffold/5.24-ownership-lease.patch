@@ -1,0 +1,157 @@
+--- /dev/null
++++ b/src/lease.rs
+@@ -0,0 +1,144 @@
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++//! One owner at a time, without consensus: a lease is a conditional write with an expiry.
++//!
++//! `meshkv/5.24-ownership-lease` turns `5.23`'s conditional bucket into the thing the rest of this
++//! track coordinates with. A **lease** is one record in the bucket, stored as
++//! `owner|epoch|expires_at`:
++//!
++//! * `owner` is the node that holds it;
++//! * `epoch` starts at 1 and grows every time the lease changes hands;
++//! * `expires_at` is the first second at which the lease is no longer valid (exclusive, like every
++//!   deadline in this course).
++//!
++//! Acquiring is one conditional write: `create` when the key is free, `swap` at the current version
++//! when the old lease expired. Renewing is a `swap` that keeps the epoch and moves `expires_at`.
++//! There is no membership list, no leader election and no failure detector: a node that pauses
++//! simply stops renewing, and when its lease expires another node's `swap` succeeds.
++
++use crate::bucket::{Bucket, Refusal};
++use crate::cluster::NodeId;
++use crate::error::Result;
++
++/// The lease record: who owns the key, at which epoch, until when.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Lease {
++    /// The node that holds the lease.
++    pub owner: NodeId,
++    /// Grows every time the lease changes hands; a writer carries it as its fencing token.
++    pub epoch: u64,
++    /// The first second at which the lease is no longer valid.
++    pub expires_at: u64,
++}
++
++impl Lease {
++    /// A lease for `owner`, at `epoch`, valid until `expires_at`.
++    #[must_use]
++    pub fn new(owner: NodeId, epoch: u64, expires_at: u64) -> Self {
++        let _ = (owner, epoch, expires_at);
++        todo!("a lease is a value: owner, epoch, expires_at")
++    }
++
++    /// The stored text form: `owner|epoch|expires_at`.
++    #[must_use]
++    pub fn render(&self) -> String {
++        todo!("render the lease as `owner|epoch|expires_at`")
++    }
++
++    /// Parse the stored text form.
++    ///
++    /// # Errors
++    ///
++    /// `Invalid` when the text is not `owner|epoch|expires_at`, a field does not parse, or the
++    /// epoch is 0.
++    pub fn parse(text: &str) -> Result<Self> {
++        let _ = text;
++        todo!("parse `owner|epoch|expires_at`; epoch 0 is not a lease")
++    }
++}
++
++/// What came of asking to take the lease.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Acquired {
++    /// The caller holds the lease (freshly created, already its own, or just taken over).
++    Owned(Lease),
++    /// Another owner holds it and it has not expired.
++    Busy {
++        /// The current owner.
++        owner: NodeId,
++        /// When its lease expires.
++        expires_at: u64,
++    },
++}
++
++/// Why a renewal was refused.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Lost {
++    /// There is no lease in the bucket at all.
++    Missing,
++    /// Somebody else owns it now.
++    NotOwner {
++        /// The node that owns it.
++        owner: NodeId,
++    },
++    /// The lease expired: renewing cannot revive it — re-acquire, which bumps the epoch.
++    Expired {
++        /// When it expired.
++        expires_at: u64,
++    },
++}
++
++/// What came of asking to renew the lease.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Renewal {
++    /// The same owner, same epoch, later expiry.
++    Renewed(Lease),
++    /// The renewal was refused, and why.
++    Lost(Lost),
++}
++
++/// The lease currently in `key`, if any.
++///
++/// # Errors
++///
++/// `Invalid` when the stored value is not a lease.
++pub fn current<S: Bucket>(bucket: &S, key: &str) -> Result<Option<Lease>> {
++    let _ = (bucket, key);
++    todo!("read the record and parse it as a lease")
++}
++
++/// Take the lease: create it when the key is free, or swap it when the old lease has expired.
++///
++/// # Errors
++///
++/// `Invalid` when the stored value is malformed, or when the bucket refuses the write for a reason
++/// other than an active lease (a concurrent change, a missing key).
++pub fn acquire<S: Bucket>(
++    bucket: &mut S,
++    key: &str,
++    owner: &NodeId,
++    now: u64,
++    ttl: u64,
++) -> Result<Acquired> {
++    let _ = (bucket, key, owner, now, ttl);
++    todo!("create with epoch 1 when free; swap with epoch + 1 when expired")
++}
++
++/// Renew the lease: only its owner, only before it expires, and without changing its epoch.
++///
++/// # Errors
++///
++/// `Invalid` when the stored value is malformed, or when the bucket refuses the swap for a reason
++/// other than a lost renewal (a concurrent change).
++pub fn renew<S: Bucket>(
++    bucket: &mut S,
++    key: &str,
++    owner: &NodeId,
++    now: u64,
++    ttl: u64,
++) -> Result<Renewal> {
++    let _ = (bucket, key, owner, now, ttl);
++    todo!("only the owner, only before expiry, same epoch, later expires_at")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -29,6 +29,7 @@
+ pub mod drill;
+ pub mod idempotency;
+ pub mod kv;
++pub mod lease;
+ pub mod metrics;
+ pub mod protocol;
+ pub mod raft;

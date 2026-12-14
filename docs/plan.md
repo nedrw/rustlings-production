@@ -16,7 +16,7 @@ rustlings 的训练场是「单文件小题」；这门课的训练场是**五�
 
 | 项 | 结论 | 对设计的影响 |
 | --- | --- | --- |
-| 时长 | 不限制，优先内容完整性 | 课程规模扩到 9 条 track / 148 步；慢闸门可以放心保留；里程碑以「内容完整度」验收而不是工期 |
+| 时长 | 不限制，优先内容完整性 | 课程规模扩到 9 条 track / 152 步；慢闸门可以放心保留；里程碑以「内容完整度」验收而不是工期 |
 | 项目 | 多条 track，从简单到复杂；复杂项目不得重复简单项目的内容 | 新增**能力台账（capability ledger）+ 去重 lint**，见 §3 D4 与 [curriculum.md](curriculum.md) |
 | 首条 track | 邮件微服务（题材参考《Zero To Production in Rust》） | T1 `mailer`，见 [curriculum.md](curriculum.md) |
 | 内容语言 | 英文为源，但预留切换接口，后续可能加语言 | 全套 i18n 目录约定 + 回退链 + 翻译漂移检测，见 §3 D5 与 [authoring.md](authoring.md) |
@@ -301,7 +301,7 @@ T1 的 `mailer/1.22-runbook` 是这个题型的参考样本（正文、规格、
 | T2 | `relay` Webhook 投递服务 **已交付** | 中 | 24 | 至少一次投递、顺序与幂等、DLQ、HMAC 签名、SSRF 防护、限流、多租户 |
 | T3 | `jobq` 通用任务队列（库 + 服务 + CLI）**已交付** | 中高 | 27 | 库设计、事务与 `SKIP LOCKED` 深化、cron、变异/覆盖率/基准闸门、在线 schema 演进 |
 | T4 | `lakelet` 遥测摄取与查询 **已交付** | 高 | 24 | WAL 与崩溃恢复、列式存储与压缩、查询引擎、批处理与写放大、性能剖析与 soak |
-| T5 | `meshkv` 分布式 KV / 调度（可选）**已交付** | 最高 | 22 |
+| T5 | `meshkv` 分布式 KV / 调度（可选）**已交付** | 最高 | 26 |
 | T6 | `cache` 读缓存层 | 中 | 8 | 读穿与失效、单飞、过期抖动、版本化键、两层、命中率 SLO、熔断 |
 | T7 | `broker` 分区消息日志 | 中 | 9 | 分区路由、提交偏移、再平衡、lag、重放、顺序、恰好一次、模式演进 |
 | T8 | `rpc` 契约先行的 RPC 层 | 中 | 5 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用 |
@@ -406,8 +406,8 @@ T2 `relay` 的 24 步**全部交付**（正文、规格、scaffold、参考解�
 [handoff-m1.md](handoff-m1.md)。
 
 **M6–M10 已交付**（2026-10）：补探题到 100% apply 覆盖；新增四条 track（T6 `cache` 8 步、
-T7 `broker` 9 步、T8 `rpc` 5 步、T9 `platform` 7 步）；capstone 见下。台账到 126 能力 / 165 槽位 /
-148 步，探题 127 道覆盖 99/99 apply 槽位。
+T7 `broker` 9 步、T8 `rpc` 5 步、T9 `platform` 7 步）；capstone 见下。台账到 130 能力 / 169 槽位 /
+152 步，探题 129 道覆盖 101/101 apply 槽位。
 
 **M10 已交付**（2026-10）：capstone 不是一条 track，而是一张**门 + 清单**——`kiln capstone [PATH]`
 用课程已有的通用门（fmt、clippy@1、no-todo、docs:public、exit-code）判一个自由项目，外加一条

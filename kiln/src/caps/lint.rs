@@ -1228,16 +1228,15 @@ mod tests {
             .expect("kiln lives one directory below the repository root");
         let report = lint_root(root).unwrap();
 
-        assert_eq!(report.capabilities, 126);
-        assert_eq!(report.slots, 165);
-        assert_eq!(report.ledger_positions, 148);
-        // Every track the ledger plans has metadata (T1 22 + T2 24 + T3 27 + T4 24 + T5 22 + T6 4);
-        // the bodies inside those steps arrive one at a time, which is what the R5 notice below
-        // reports. That is the point of asserting it here.
+        assert_eq!(report.capabilities, 130);
+        assert_eq!(report.slots, 169);
+        assert_eq!(report.ledger_positions, 152);
+        // Every track the ledger plans has metadata; the bodies inside those steps arrive with the
+        // tracks, which is what the R5 notice below reports. That is the point of asserting it here.
         assert_eq!(
             report.authored_steps,
-            22 + 24 + 27 + 24 + 22 + 8 + 9 + 5 + 7,
-            "T1-T6 metadata"
+            22 + 24 + 27 + 24 + 26 + 8 + 9 + 5 + 7,
+            "T1-T9 metadata"
         );
         assert!(report.is_clean(), "{:?}", report.issues);
         assert!(report.reteaches.is_empty());

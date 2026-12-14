@@ -251,6 +251,15 @@ requires = ["async/graceful-shutdown@apply", "db/atomic-claim@apply"]
 | `k8s/autoscaling` | — | — | T9·9.6 | — |
 | `k8s/rollout-drill` | — | — | — | T9·9.7 |
 
+### 3.12 协调与租约
+
+| 能力 | aware | apply | design | operate |
+| --- | --- | --- | --- | --- |
+| `coordination/conditional-write` | — | T5·5.23 | — | — |
+| `coordination/ownership-lease` | — | T5·5.24 | — | — |
+| `coordination/fencing` | — | — | T5·5.25 | — |
+| `coordination/split-brain` | — | — | — | T5·5.26 |
+
 **这张表就是「不重复」的证明**：一个能力在四个深度上各只出现一次，跨 track 只是换项目、换难度、换失败模式。
 
 ## 4. 去重实例：同一能力的四次出现
@@ -305,7 +314,7 @@ flowchart TD
     T1["T1 mailer 邮件订阅微服务（22 步，入门→中）"] --> T2["T2 relay Webhook 投递（24 步，中）"]
     T2 --> T3["T3 jobq 任务队列引擎（27 步，中高）"]
     T3 --> T4["T4 lakelet 遥测存储与查询（24 步，高）"]
-    T4 --> T5["T5 meshkv 分布式 KV/调度（22 步，最高，可选）"]
+    T4 --> T5["T5 meshkv 分布式 KV/调度（26 步，最高，可选）"]
     T5 --> T6["T6 cache 读缓存层（8 步，中）"]
     T6 --> T7["T7 broker 分区消息日志（9 步，中）"]
     T7 --> T8["T8 rpc 契约先行的 RPC 层（5 步，中）"]
@@ -324,7 +333,7 @@ probe/drill 与 track 解耦：任何深度都可以被抽查。
 | T2 `relay` | T1 全部 apply 级 | 至少一次投递、顺序与幂等、DLQ、签名、SSRF、限流、多租户 | 18 teach + 1 transfer + 5 deepen |
 | T3 `jobq` | T2 出口 + 库设计入门 | 库设计、事务深化、租约、cron、变异/覆盖率/基准、在线演进 | 11 teach + 1 transfer + 15 deepen |
 | T4 `lakelet` | T3 出口 + 性能入门 | WAL 恢复、列式与压缩、查询引擎、批处理、剖析与 soak | 16 teach + 1 transfer + 7 deepen |
-| T5 `meshkv` | T4 出口 | 共识、成员变更、确定性模拟、线性一致读、mTLS、集群演练 | 20 teach + 1 transfer + 1 deepen |
+| T5 `meshkv` | T4 出口 | 共识、成员变更、确定性模拟、线性一致读、mTLS、集群演练、条件写租约 | 24 teach + 1 transfer + 1 deepen |
 | T6 `cache` | T1 的读写习惯 | 读穿、失效、单飞、过期抖动、版本化键、两层、SLO、熔断（`exit` 声明前三个） | 8 teach |
 | T7 `broker` | T1 的读写习惯 | 分区路由、提交偏移、再平衡、lag、重放、顺序、恰好一次、模式演进（`exit` 声明前四个） | 9 teach |
 | T8 `rpc` | T1 的 HTTP 契约 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用（`exit` 声明前两个） | 5 teach |
@@ -502,7 +511,7 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 4.23 | 密钥轮换 | `sec/secrets-management@design` | 轮换期间不中断 |
 | 4.24 | runbook / SLO / 复盘演练 | `ops/runbook-drill@operate` | 演练 + 复盘文档 |
 
-## 10. T5 `meshkv`：分布式 KV / 调度（22 步，已交付）
+## 10. T5 `meshkv`：分布式 KV / 调度（26 步，已交付）
 
 题材：把 `jobq` 的引擎扩展到多节点（共识复制状态机），并验证「架构缝隙是否真的干净」。
 允许 `path` 依赖 T3 的引擎 crate——这是唯一一处跨 track 代码复用（plan.md §3 D6）。
@@ -531,6 +540,10 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 5.20 | 复用 `jobq` 引擎（跨 track 复用验收） | `api/library-reuse@design` | 引擎代码零改动即接入 |
 | 5.21 | 协议与升级演进 | `dist/protocol-evolution@design`、`ops/rolling-upgrade@design` | 新旧节点混跑 |
 | 5.22 | 毕业演练：多节点故障 + 一致性审计 | `dist/consistency-audit@operate` | 审计脚本 + 复盘 |
+| 5.23 | 条件写：桶先守约，节点才服务 | `coordination/conditional-write@apply` | 存储契约：四次条件写、两次必须被拒 |
+| 5.24 | 一次只有一个主人：租约与纪元 | `coordination/ownership-lease@apply` | 赢下条件写才拥有；过期接管递增纪元 |
+| 5.25 | 纪元不是标签，是闸门：fencing 与两种协调哲学 | `coordination/fencing@design` | 旧纪元写入被拒；与 Raft 的对照设计页 |
+| 5.26 | 租约脑裂演练：停下来的是主人，不是租约 | `coordination/split-brain@operate` | 过期接管后旧主人的写被拒；演练报告 + runbook |
 
 ## 11. T6 `cache`：读缓存层（8 步，已交付）
 
@@ -597,8 +610,8 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 ## 15. probe 与 drill 库
 
 - **probe**（3–10 分钟）：每个 (能力, 深度) 格位一个抽查题，用于 `kiln review --due` 的间隔重复，也用于 `kiln plan --fast` 的免修证明。
-  台账现在有 126 个能力、165 个格位，其中 99 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
-  （现有 127 道，T1–T9 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
+  台账现在有 130 个能力、169 个格位，其中 101 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
+  （现有 129 道，T1–T9 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
   `design`/`operate` 格位只在有值得重写的判断时出题，`kiln probe --check` 的覆盖率只强制 `apply`。
 - **drill**：纯机制训练（取消安全、`Pin`、`Buf`/`Bytes`、`dyn` 兼容性、迭代器适配器），按需插在 track 里；
   每个 drill 独立、可在 15 分钟内完成，不进任何项目。

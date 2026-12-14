@@ -1,0 +1,150 @@
+--- /dev/null
++++ b/src/lease_drill.rs
+@@ -0,0 +1,84 @@
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++//! The lease drill: pause the owner, not the lease, and watch what the fence accepts.
++//!
++//! `meshkv/5.26-split-brain-drill` puts `5.23`–`5.25` together into the scenario a runbook is
++//! written for. A lease holder is not dead; it is *late*. Its process was stopped (a long pause, a
++//! snapshot, a stalled network) while its lease expired, another node took over with a higher
++//! epoch, and then the old owner wakes and writes what it still believes is its own.
++//!
++//! The drill is a script of [`Move`]s replayed deterministically against the in-memory bucket and
++//! a [`crate::fencing::Fence`] per data key. A refusal by the fence is not an error — it is the
++//! thing the report counts.
++
++use crate::cluster::NodeId;
++use crate::error::Result;
++
++/// The key the drill's lease lives under.
++pub const LEASE_KEY: &str = "meshkv/drill/lease";
++
++/// One step of a lease script.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Move {
++    /// `actor` asks for the lease at `now`, for `ttl` seconds.
++    Acquire {
++        /// The node asking.
++        actor: NodeId,
++        /// The clock, in seconds.
++        now: u64,
++        /// How long the lease should last from `now`.
++        ttl: u64,
++    },
++    /// `actor` renews the lease it believes it holds.
++    Renew {
++        /// The node renewing.
++        actor: NodeId,
++        /// The clock, in seconds.
++        now: u64,
++        /// How long the renewed lease should last from `now`.
++        ttl: u64,
++    },
++    /// `actor` writes `value` to `key` through the fence, carrying `epoch`.
++    Write {
++        /// The node writing.
++        actor: NodeId,
++        /// The epoch it believes it owns.
++        epoch: u64,
++        /// The data key.
++        key: String,
++        /// The value.
++        value: String,
++    },
++}
++
++/// What a replay did, in counts and in sentences an operator reads.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Report {
++    /// Writes the fence accepted.
++    pub accepted: usize,
++    /// Writes the fence refused as stale.
++    pub refused: usize,
++    /// One line per move, in order.
++    pub lines: Vec<String>,
++}
++
++impl Report {
++    /// `true` when at least one stale write was refused — the drill's point.
++    #[must_use]
++    pub fn caught_stale(&self) -> bool {
++        self.refused > 0
++    }
++}
++
++/// Replay a lease script deterministically and report what the fence did.
++///
++/// # Errors
++///
++/// `Invalid` when the bucket or the lease answers an error (a malformed record, a lost race); a
++/// refusal by the fence is not an error — it is what the report counts.
++pub fn replay(moves: &[Move]) -> Result<Report> {
++    let _ = moves;
++    todo!("replay acquire/renew/write through the lease, the fence and the bucket")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -31,6 +31,7 @@
+ pub mod idempotency;
+ pub mod kv;
+ pub mod lease;
++pub mod lease_drill;
+ pub mod metrics;
+ pub mod protocol;
+ pub mod raft;
+--- /dev/null
++++ b/docs/lease-drill.md
+@@ -0,0 +1,50 @@
++# The lease drill
++
++A lease holder is not dead; it is late. This drill replays the scenario every runbook for a
++lease-based service is written for: the owner stops renewing, its lease expires, another node
++takes over, and the old owner wakes with a stale epoch and a write it still believes is its own.
++
++## The scenario
++
++1. `n1` acquires the lease at epoch 1 until `t = 10`.
++2. `n1` writes at epoch 1 — accepted, and again — accepted: one owner writes many times in a lease.
++3. `n1` pauses. At `t = 10` the lease is expired (the expiry second is exclusive).
++4. `n2` acquires the lease: the takeover swaps the record and bumps the epoch to 2.
++5. `n2` writes at epoch 2 — accepted, and it raises the store's highest accepted epoch to 2.
++6. `n1` wakes and writes at epoch 1. The storage's **fencing token** check sees a stale epoch and
++   refuses the write.
++
++The script lives in `src/lease_drill.rs` as a list of `Move`s; the same list replays to the same
++report every time.
++
++## The runbook
++
++When an on-call sees a lease warning or a refused write:
++
++- **check the refused line first.** A refused write at an old epoch is the fence doing its job,
++  not an outage; the signal to alert on is a *burst* of them (a paused owner that did not stop).
++- **read the epoch in the refusal.** The message names the epoch offered and the one the store
++  already holds; if they are far apart, the paused owner was gone for more than one lease.
++- **do not "fix" it by ignoring the fence.** Removing the epoch check turns a stale write into a
++  silent overwrite; the lease has not been renewed since the pause, so the old owner does not own
++  the key any more.
++- **drain the old owner.** Stop the process that holds the stale epoch, let it re-acquire (which
++  bumps the epoch again), and only then let it serve.
++- **watch the lease record.** If nobody can take over after `expires_at`, the bucket is the
++  problem — the storage contract (`5.23`) is the first thing to re-run.
++
++## What the report tells you
++
++`replay(&script)` returns a `Report` with three things:
++
++- `accepted` — writes the fence accepted;
++- `refused` — writes refused as stale (a drill that caught the pause has at least one);
++- `lines` — one sentence per move, in order, so a runbook can quote the exact epoch and actor.
++
++A drill with `refused == 0` did not exercise the pause: either the scenario never let the lease
++expire, or the fence is not checking epochs. Both are findings.
++
++One boundary is worth knowing: the fence only knows epochs it has **already seen**. If the old
++owner's delayed write reaches the store *before* the new owner's first write, there is nothing to
++compare it against and it is accepted. That is why a new owner writes (or bumps the fence) before
++it serves — the ordering step 5 makes explicit.

@@ -291,6 +291,14 @@ note = "two senses: taking a row for one worker (认领), and an assertion a spe
 [terms."lease"]
 zh-Hans = "租约"
 
+[terms."conditional write"]
+zh-Hans = "条件写"
+note = "a write the store accepts only when its precondition holds — create-if-absent or compare-and-swap"
+
+[terms."fencing token"]
+zh-Hans = "栅栏令牌"
+note = "the epoch a lease hands out; storage refuses a write that carries an older one"
+
 [terms."poison pill"]
 zh-Hans = "毒丸"
 note = "a message that fails every attempt, however often it is retried"

@@ -903,10 +903,13 @@ mod tests {
             "the exit capabilities of §5 are declared"
         );
 
-        // Counts of curriculum.md §3: 126 capabilities, 165 slots, 148 steps pinned.
-        assert_eq!(course.ledger().capability_count(), 126);
-        assert_eq!(course.ledger().slot_count(), 165);
-        assert_eq!(course.ledger().positions().len(), 148);
+        let meshkv = course.track("meshkv").unwrap();
+        assert_eq!(meshkv.step.len(), 26, "T5 with the lease deepen steps");
+
+        // Counts of curriculum.md §3: 130 capabilities, 169 slots, 152 steps pinned.
+        assert_eq!(course.ledger().capability_count(), 130);
+        assert_eq!(course.ledger().slot_count(), 169);
+        assert_eq!(course.ledger().positions().len(), 152);
 
         // A step reference resolves by number, by id, and with the track prefix.
         for reference in ["1.14", "1.14-worker", "mailer/1.14", "mailer/1.14-worker"] {
