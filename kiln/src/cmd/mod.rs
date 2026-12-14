@@ -48,6 +48,7 @@ pub mod site;
 pub mod skip;
 pub mod solution;
 pub mod spec;
+pub mod tui;
 pub mod verify;
 pub mod watch;
 
@@ -93,6 +94,21 @@ pub enum Command {
         /// Step to watch (default: the first step that is not finished).
         #[arg(value_name = "STEP")]
         step: Option<String>,
+    },
+
+    /// Open the course in a terminal interface: browse steps, run or check them, edit in $EDITOR.
+    ///
+    /// Read-only browsing, judging and editing in one screen. Editing leaves the interface for
+    /// `$VISUAL`/`$EDITOR` (or `vim`); the judging actions are the same code as `run`/`check`/
+    /// `solution`/`reset`, run in the background so the screen stays live.
+    Tui {
+        /// Step to open (default: the first unfinished step of `--track`, or the default track).
+        #[arg(value_name = "STEP")]
+        step: Option<String>,
+
+        /// Track to open on when no step is named (default: the course's default track).
+        #[arg(long, value_name = "TRACK")]
+        track: Option<String>,
     },
 
     /// Show the capability ledger: every depth, where it is established, and its status.
@@ -445,6 +461,9 @@ fn dispatch(cli: &Cli) -> Result<u8> {
         }) => new_track::run(&session, id, title.as_deref(), project.as_deref(), steps),
         Some(Command::Run { step }) => run::run(&mut session, step.as_deref()),
         Some(Command::Watch { step }) => watch::run(&mut session, step.as_deref()),
+        Some(Command::Tui { step, track }) => {
+            tui::run(&mut session, cli, step.as_deref(), track.as_deref())
+        }
         Some(Command::Check { step, slow }) => check::run(&mut session, step.as_deref(), *slow),
         Some(Command::Hint { step }) => hint::run(&session, step.as_deref()),
         Some(Command::Reset { step }) => reset::run(&mut session, step.as_deref()),

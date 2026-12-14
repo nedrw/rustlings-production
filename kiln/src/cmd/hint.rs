@@ -5,24 +5,16 @@
 //! that judge the step, because a hint you cannot act on is a riddle.
 
 use crate::cmd::Session;
-use crate::error::{EXIT_NOT_AUTHORED, EXIT_OK, Result};
+use crate::error::Result;
 
 /// Print the step's hint.
 pub fn run(session: &Session, reference: Option<&str>) -> Result<u8> {
     let step = super::resolve_step(session, reference)?;
     super::run::print_step_header(session, &step)?;
 
-    let Some(hint) = &step.hint else {
-        println!();
-        println!("  this step has no hint yet — its content is not authored.");
-        return Ok(EXIT_NOT_AUTHORED);
-    };
-
-    println!();
-    println!("hint: {hint}");
-    println!();
-    println!("next:");
-    println!("  kiln run  {}", step.qualified_id());
-    println!("  kiln check {}", step.qualified_id());
-    Ok(EXIT_OK)
+    let verdict = crate::judge::hint(&step);
+    for line in &verdict.lines {
+        println!("{line}");
+    }
+    Ok(verdict.code)
 }

@@ -28,6 +28,7 @@ pub mod gates;
 pub mod hash;
 pub mod i18n;
 pub mod info;
+pub mod judge;
 pub mod patch;
 pub mod probe;
 pub mod process;

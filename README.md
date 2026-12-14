@@ -13,6 +13,7 @@ kiln reset    # take this step's scaffold back out, keeping your code
 kiln solution # apply the reference solution (recorded, not prevented)
 kiln verify   # full check, CI mode (--json, --slow)
 kiln watch    # judge again whenever the project's contents change
+kiln tui      # one screen: browse steps, run/check them, edit in $EDITOR (docs/tui.md)
 kiln plan     # the path ahead; --fast marks the steps a passed probe has already proven
 kiln skip     # skip such a step (recorded as `»`, never counted as done)
 kiln probe    # re-check one capability with a 3–10 minute exercise
@@ -27,6 +28,17 @@ production gates. The lint ladder that only ever tightens is in; the heavier gat
 milestones that needed them — mutation testing proving the specs are not vacuous, coverage of error
 branches, perf budgets, API baselines, the `unsafe` budget, and the `sim`/`soak`/`fuzz` trio
 (plan.md §10, §11).
+
+**One screen (`kiln tui`).** `kiln tui [STEP] [--track TRACK]` puts the course in one terminal
+screen using [ratatui](https://ratatui.rs): the track/step list with the same `✓ ◐ » ·` markers,
+the selected step's brief rendered in the terminal, and an output pane for the last run or check.
+`r` runs the spec tests, `c` checks the gates (`C` adds the slow ones), `h` shows the hint, `s`/`x`
+apply the reference solution / reset the scaffold (both ask first), and `e` opens the step's file in
+`$VISUAL` / `$EDITOR` (or `vim`): the interface leaves the alternate screen, runs the editor, and
+re-enters when it exits. Judgements run in the background, so the screen stays live while cargo
+works, and they go through the same `kiln::judge` functions the CLI commands use. It needs an
+interactive terminal; bare `kiln` and every other subcommand are unchanged for scripts. The keys and
+architecture are in [docs/tui.md](docs/tui.md).
 
 **No repeated teaching across projects.** Every learnable thing is a *capability* with a depth
 (`aware → apply → design → operate`). A step declares what it teaches and at which depth; the runner
@@ -140,9 +152,9 @@ step's own `links` gate).
   tree reads 335 — the growth came with the slow gates, the probe pool and the state-file and
   patch-engine fixes, not with a change to what is judged.)
 - On the current tree (M10, all nine tracks): `kiln lint-caps` — `126 capabilities · 165
-  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 329 pages,
-  1209 links, 387 external targets, 0 findings; `kiln probe --check` — 127/127 references,
-  coverage 99/99 apply slots; `cargo test -p kiln` — 384 + 22 + 1 + 1 + 1;
+  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 330 pages,
+  1211 links, 388 external targets, 0 findings; `kiln probe --check` — 127/127 references,
+  coverage 99/99 apply slots; `cargo test -p kiln` — 398 + 22 + 1 + 1 + 1;
   `cargo xtask ci` — **1 h 33 min**, every track's `selftest` green (148/148), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
   `{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 24, steps: 24}` (625 s, M4 tree).
@@ -150,7 +162,7 @@ step's own `links` gate).
   fails on its scaffold, passes on the reference solution, and every must gate is green.
 - `kiln verify relay` — **155 s**, `24/24 judged step(s) pass · 0 failed · 0 not prepared · 0 without
   content`; `kiln caps --track relay` shows the six exit capabilities verified.
-- `kiln links` (offline, the repository's own markdown) — 329 pages, 1209 links, 387 external targets,
+- `kiln links` (offline, the repository's own markdown) — 330 pages, 1211 links, 388 external targets,
   0 findings; a learner's project under `app/` is skipped and named, so the number is the same on a
   fresh clone as on a machine mid-course. `kiln links --external` — **115 s** (M0 tree),
   `112 answered · 7 unclear · 0 gone` (the seven `?` are hosts that were unreachable from that
