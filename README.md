@@ -39,8 +39,8 @@ with stricter gates and fewer hints.
 | T1 | `mailer` — subscription microservice (inspired by *Zero To Production in Rust*) **delivered** | intro → mid | 22 |
 | T2 | `relay` — webhook delivery service **delivered** | mid | 24 |
 | T3 | `jobq` — job queue engine (library + worker + CLI) **delivered** | mid-high | 27 |
-| T4 | `lakelet` — telemetry ingest and query **authored** | high | 24 |
-| T5 | `meshkv` — distributed KV / scheduler (optional) **authored** | highest | 22 |
+| T4 | `lakelet` — telemetry ingest and query **delivered** | high | 24 |
+| T5 | `meshkv` — distributed KV / scheduler (optional) **delivered** | highest | 22 |
 | T6 | `cache` — a read cache in front of a slow store **delivered** | mid | 8 |
 | T7 | `broker` — a partitioned message log **delivered** | mid | 9 |
 | T8 | `rpc` — a contract-first RPC layer **delivered** | mid | 5 |
@@ -90,6 +90,14 @@ acceptance ran green on this tree: the offline fast path 24/24, `kiln verify lak
 see [docs/handoff-m3.md](docs/handoff-m3.md) §4 for the numbers and
 [docs/t4-lakelet.md](docs/t4-lakelet.md) for what T4 delivers.
 
+**M4 is closed.** T5 `meshkv`, the distributed KV / scheduler in 22 steps, with its 18 probes (the
+pool 65 → 83), the `requires_track = "jobq"` cross-track dependency and the sandbox that lays the
+prerequisite reference tree beside it. Acceptance was the four legs recorded in
+[docs/handoff-m4.md](docs/handoff-m4.md) §4: full `selftest` 22/22, `kiln verify meshkv --slow
+--json` `{passed: 22, failed: 0, clean: true}` with the slow gates (sim 9, mutants 4, bench-budget 3,
+conformance 1), the offline fast path, and `cargo xtask ci` exit 0 — and every later full CI
+re-checks `selftest --track meshkv` at 22/22. What T5 delivers: [docs/t5-meshkv.md](docs/t5-meshkv.md).
+
 **M5 is delivered.** The course reads in Chinese (148/148 bodies, `kiln i18n status` — structure 0
 errors, drift 0 warnings, 133 glossary terms), `kiln new-track` plus [docs/new-track.md](docs/new-track.md)
 were verified the way the plan asks — a three-step toy track built with the guide reaches
@@ -98,9 +106,9 @@ every link checked by `site --check`, which `cargo xtask ci` runs), and
 [docs/maintenance.md](docs/maintenance.md) is the annual pass. What changed, what it cost and what
 the acceptance run found: [docs/handoff-m5-log.md](docs/handoff-m5-log.md).
 
-**M6 has started** (2026-10-28), on the gap analysis in
-[docs/m6-plan.md](docs/m6-plan.md): the course is complete on its vertical axis and thin on a few
-horizontal ones. M6.0 is done: the 24 `apply` slots that had no probe now have one —
+**M6–M10 are delivered** (planned 2026-10-28 in [docs/m6-plan.md](docs/m6-plan.md) from the gap
+analysis): the course is complete on its vertical axis and thin on a few horizontal ones. M6.0 is
+done: the 24 `apply` slots that had no probe now have one —
 `kiln probe --check` reads `127/127` references and `99/99` apply slots, and a slot without an
 exercise is a failure instead of a number (`kiln/tests/probes_cover_apply.rs` states the same rule
 for `cargo test`). M6.1 added **T6 `cache`**, an eight-step read-cache track, delivered: `kiln selftest --track cache`
@@ -132,8 +140,8 @@ step's own `links` gate).
   tree reads 335 — the growth came with the slow gates, the probe pool and the state-file and
   patch-engine fixes, not with a change to what is judged.)
 - On the current tree (M10, all nine tracks): `kiln lint-caps` — `126 capabilities · 165
-  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 328 pages,
-  1204 links, 387 external targets, 0 findings; `kiln probe --check` — 127/127 references,
+  slots · 148 ledger positions · 148 authored steps`, no issues; `kiln links` — 329 pages,
+  1209 links, 387 external targets, 0 findings; `kiln probe --check` — 127/127 references,
   coverage 99/99 apply slots; `cargo test -p kiln` — 384 + 22 + 1 + 1 + 1;
   `cargo xtask ci` — **1 h 33 min**, every track's `selftest` green (148/148), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
@@ -142,7 +150,7 @@ step's own `links` gate).
   fails on its scaffold, passes on the reference solution, and every must gate is green.
 - `kiln verify relay` — **155 s**, `24/24 judged step(s) pass · 0 failed · 0 not prepared · 0 without
   content`; `kiln caps --track relay` shows the six exit capabilities verified.
-- `kiln links` (offline, the repository's own markdown) — 328 pages, 1204 links, 387 external targets,
+- `kiln links` (offline, the repository's own markdown) — 329 pages, 1209 links, 387 external targets,
   0 findings; a learner's project under `app/` is skipped and named, so the number is the same on a
   fresh clone as on a machine mid-course. `kiln links --external` — **115 s** (M0 tree),
   `112 answered · 7 unclear · 0 gone` (the seven `?` are hosts that were unreachable from that
@@ -198,8 +206,14 @@ python3 tools/lint-caps-md.py   # 126 capabilities, 148 steps, 165 (capability, 
 
 What is not in yet: hosting for the generated site (`kiln site` writes files; no host is chosen),
 and the four optional tracks the plan left out of M6–M10 (a SQL-index track, a database
-replication/failover drill, batch/stream ETL, search) — each is a new track's worth of work. The
-full `cargo xtask ci` was last run on `0bda595` and passed (50 min, 148/148); earlier runs on the
-same machine took 1 h 33 min (`6096903`), 2 h 20 min (`a8bef9d`) and 2 h 45 min (`044751b`). The tool
-records no per-check durations, so treat the spread as load and cache warmth, not as a trend; see
-[docs/handoff-m6-log.md](docs/handoff-m6-log.md) §13, §15 and §17.
+replication/failover drill, batch/stream ETL, search) — each is a new track's worth of work. Full
+`cargo xtask ci` runs on the development machine (offline, reusing the land target directory), all
+148/148: 1 h 33 min (`6096903`), 2 h 20 min (`a8bef9d`), 2 h 45 min (`044751b`), 50 min (`0bda595`)
+and 46 min (`e81001d`). The tool records no per-check durations, so treat the spread as load and
+cache warmth, not as a trend; see [docs/handoff-m6-log.md](docs/handoff-m6-log.md) §13, §15, §17
+and §18.
+
+## License
+
+Dual-licensed under MIT or Apache-2.0, as declared in `Cargo.toml`: see
+[LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).

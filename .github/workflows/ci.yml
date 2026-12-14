@@ -6,11 +6,24 @@ on:
   push:
   pull_request:
 
+# A newer push on the same ref replaces the older multi-hour run instead of queueing behind it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # The full run takes 45 min - 2h45m on the development machine; a hung job must not reach the
+    # platform's 6-hour ceiling. Per-command deadlines inside `xtask ci` are separate (plan §10):
+    # this one only bounds the job as a whole.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+      # Registry + compiled dependencies: without this every push re-resolves and recompiles the
+      # whole tree. It caches `~/.cargo` and `target/`, not the course's own checks — those still
+      # run from scratch in `xtask ci`.
+      - uses: Swatinem/rust-cache@v2
       # `rust-toolchain.toml` pins the toolchain, so no version is repeated here.
       - run: rustup show
       - run: cargo xtask ci

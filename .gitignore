@@ -18,3 +18,6 @@ __pycache__/
 # `kiln probe --check` keeps its scratch crate here. Repository-local on purpose (a failed compile
 # is easier to inspect beside the course), so it must not show up as content.
 /.cache
+
+# Scratch space of the review sandboxes (cloned third-party repos, tool temp files); not content.
+/unsloth-tmp

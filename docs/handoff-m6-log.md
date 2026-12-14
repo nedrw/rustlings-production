@@ -573,3 +573,42 @@ mutants）。README、maintenance、m6-plan 的耗时表述都已改成四次实
 148/148（22+24+27+24+22+8+9+5+7），**约 46 分钟**（10:54 → 11:41，离线）；`cargo test -p kiln`
 384 + 22 + 1 + 1 + 1。状态优先级属于 `list`/`skip`/计数器共用的判定，所以这一步的验收就是九条 track
 的 `selftest` 全部照旧——没有任何一步的判定依赖 `skipped` 与 `SpecPassed` 的相对顺序。
+
+## 段 19：第二轮第三方评审（千问 4，2026-12-14）的处置
+
+千问 4 在上一份评审文档里追加了 §2.4–§2.7，并新写了一份 `docs/expansion-ideas.md`（拓展方向候选，
+不是缺陷清单）。逐条对码核实后的处置：
+
+**成立且已修：**
+
+- **§2.4 缺 LICENSE 文件（真）。** 工作区 `Cargo.toml` 声明 `license = "MIT OR Apache-2.0"`，仓库根
+  没有任何 LICENSE 文件。补了 `LICENSE-MIT`（标准 MIT，版权行用中性默认 "The rustlings-production
+  Authors"——维护者要换成自己的名字改这一行即可）与 `LICENSE-APACHE`（Apache-2.0 全文），README 末尾
+  加 License 节并链到两份文本。`kiln links` 的计数相应 +2。
+- **§2.5 CI workflow 缺加固（真）。** `.github/workflows/ci.yml` 原本 16 行：无依赖缓存、无并发组、
+  无 timeout。已加 `Swatinem/rust-cache@v2`、`concurrency: ci-${{ github.ref }}` +
+  `cancel-in-progress: true`、`timeout-minutes: 240`；仍只调用 `cargo xtask ci`，"检查活在 xtask 里"
+  的原则不受影响（缓存与超时是 workflow 层的事）。
+- **expansion §0 的"待收口"（部分成立）。** README 的 track 表里 T5 `meshkv` 确实还标 `authored`、
+  `handoff-m4.md` 状态写"收尾中"——但评审说"T5 是唯一仍标 authored 的"不准确：**T4 `lakelet` 也还
+  标着 `authored`**。已把 T4/T5 都改为 `delivered`，README 的 Status 补了"**M4 is closed**"一段
+  （四条验收腿 + 每次全量 CI 复验 22/22），`handoff-m4.md` 状态改为"已关闭"，"M6 has started"改成
+  "M6–M10 are delivered"。
+
+**评审说得不准或已过时的：**
+
+- "HEAD 尚未跑过全量 CI"：过时。此后已在 `0bda595`、`e81001d` 上全量跑过并绿（148/148）；README 的
+  运行记录也补上了 `e81001d`（46 分钟），并把"last run"改成"已记录的多次运行"。
+- §2.2 第二轮注解说 `tools/` 只有 `lint-caps-md.py` 与 `rebuild-patches.py`：实际还有
+  `fixes-t6-t9-stub-bodies.py`（2026-10 入库）。已在该文档处置记录里更正。
+- 关于"把 README 数字纳入机械检查"：仍没做。这次再次验证了它为什么脆——评审沙箱留在工作区的
+  `unsloth-tmp/`（未跟踪、31 个 md）让 `kiln links` 从 329 页 / 1209 链接涨到 360 页 / 1415 链接，
+  说明 `kiln links` 扫的是文件系统而不是 git 跟踪集，任何这类检查在带 scratch 目录的本地工作上都会
+  误报；要么检查只跑在干净检出（CI）上，要么让 links 按 `git ls-files` 扫，两者都超出本轮。已把
+  `unsloth-tmp/` 加入 `.gitignore`。
+
+**可选、按评审自己的定级留作未做：** §2.6（`list`/`caps`/`plan` 的 `--json`、CONTRIBUTING、
+xtask 自身测试——P4 "随需要渐进"）；expansion-ideas 的 §A–§C 是候选提案，只入库备查，不立项。
+
+**本机验证：** `cargo test -p kiln`、`fmt`/`clippy`、`lint-caps`、`i18n`、`links`（干净树 329 页 /
+1209 链接 / 387 外部目标）、`site --check` 均需复跑；全量 `cargo xtask ci` 待跑。

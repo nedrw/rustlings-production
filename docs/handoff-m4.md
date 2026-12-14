@@ -1,7 +1,8 @@
 # M4 交接简报（T5 `meshkv` 的 22 步 + 探题池 83 + 跨 track 依赖）
 
-> **状态：M4 收尾中。** T5 的 22 步、18 道探题与评审修复已落地；验收的四条腿（全步 `selftest`、
-> `verify --slow`、离线快路、`cargo xtask ci`）在 §4 里逐条记数。计划与决策在 [m4-plan.md](m4-plan.md)，
+> **状态：M4 已关闭。** T5 的 22 步、18 道探题与评审修复已落地；验收的四条腿（全步 `selftest`、
+> `verify --slow`、离线快路、`cargo xtask ci`）在 §4 里逐条记数；之后每次全量 CI 都复验
+> `kiln selftest --track meshkv` 为 22/22。计划与决策在 [m4-plan.md](m4-plan.md)，
 > 分段施工记录在 [handoff-m4-log.md](handoff-m4-log.md)。对课程侧的交接简介是
 > [t5-meshkv.md](t5-meshkv.md)（与 t1–t4 同构）。
 
