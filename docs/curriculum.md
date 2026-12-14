@@ -260,6 +260,17 @@ requires = ["async/graceful-shutdown@apply", "db/atomic-claim@apply"]
 | `coordination/fencing` | — | — | T5·5.25 | — |
 | `coordination/split-brain` | — | — | — | T5·5.26 |
 
+### 3.13 存储引擎：页、索引与计划
+
+| 能力 | aware | apply | design | operate |
+| --- | --- | --- | --- | --- |
+| `store/heap-pages` | — | T10·1.1 | — | — |
+| `store/btree-index` | — | T10·1.2 | — | — |
+| `query/statistics` | — | T10·1.3 | — | — |
+| `query/cost-model` | — | T10·1.4 | — | — |
+| `query/planner` | — | — | T10·1.5 | — |
+| `ops/index-maintenance` | — | — | — | T10·1.6 |
+
 **这张表就是「不重复」的证明**：一个能力在四个深度上各只出现一次，跨 track 只是换项目、换难度、换失败模式。
 
 ## 4. 去重实例：同一能力的四次出现
@@ -318,7 +329,8 @@ flowchart TD
     T5 --> T6["T6 cache 读缓存层（8 步，中）"]
     T6 --> T7["T7 broker 分区消息日志（9 步，中）"]
     T7 --> T8["T8 rpc 契约先行的 RPC 层（5 步，中）"]
-    T8 --> T9["T9 platform 服务上线的那一层（5 步，中高）"]
+    T8 --> T9["T9 platform 服务上线的那一层（7 步，中高）"]
+    T9 --> T10["T10 sqlidx 小型 SQL 引擎（6 步，中高）"]
     P["probe + drill 库（间隔重复）"] -.-> T1
     P -.-> T3
     P -.-> T4
@@ -338,6 +350,7 @@ probe/drill 与 track 解耦：任何深度都可以被抽查。
 | T7 `broker` | T1 的读写习惯 | 分区路由、提交偏移、再平衡、lag、重放、顺序、恰好一次、模式演进（`exit` 声明前四个） | 9 teach |
 | T8 `rpc` | T1 的 HTTP 契约 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用（`exit` 声明前两个） | 5 teach |
 | T9 `platform` | T1 的容器与配置 | 探针接线、滚动发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练（`exit` 声明前两个） | 7 teach |
+| T10 `sqlidx` | T1 的 SQL 读写 | 堆页、B-tree 索引、统计信息、代价模型、计划与 EXPLAIN、索引维护 | 6 teach |
 
 ## 6. T1 `mailer`：邮件订阅微服务（22 步，**已交付**）
 
@@ -607,16 +620,31 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 9.6 | 快上、慢下，加一条止抖动的带 | `k8s/autoscaling@design` | 公式与容差带；扩容立即、缩容等连续低窗口 |
 | 9.7 | 发布的每一步，而不只是结尾 | `k8s/rollout-drill@operate` | 每一步都核两个预算；一个字符的一步也算 |
 
-## 15. probe 与 drill 库
+## 15. T10 `sqlidx`：一个小型 SQL 引擎（6 步，已交付）
+
+题材：一个把行放进堆页、用一棵 B-tree 做点查与范围查、靠统计信息和代价模型决定走索引还是全表扫的
+小引擎。没有 SQL 解析器，也没有磁盘：页是内存里的一个小数组，代价按页读与行处理计数，从不判墙钟。
+它和 T4 的列存/查询引擎、T5 的共识状态机互不共享代码；入口只假设 T1 的读写与类型习惯。
+
+| # | 步骤 | teaches | 过关条件（要点） |
+| --- | --- | --- | --- |
+| 1.1 | 堆页：行按页住，扫描按页计 | `store/heap-pages@apply` | 页数在行数边界上增长；一次扫描读过的页数等于页数 |
+| 1.2 | B-tree 索引：点查与范围查 | `store/btree-index@apply` | 随机增删后查找与范围正确；查找访问的节点数远少于扫表页数 |
+| 1.3 | 统计信息：行数、空值、直方图 | `query/statistics@apply` | 行数与空值比例确定；distinct、最小最大；直方图桶计数守恒 |
+| 1.4 | 代价模型：页与行算得出数 | `query/cost-model@apply` | 扫描/索引/嵌套循环/哈希连接的代价是页与行的公式；估算对上实测 |
+| 1.5 | 计划与 EXPLAIN：选索引还是扫表 | `query/planner@design` | 等值走索引、范围走扫描；EXPLAIN 带估算行数；设计页写明代价模型的局限 |
+| 1.6 | 索引维护演练：漂移、重建与计划漂移 | `ops/index-maintenance@operate` | 审计报出缺失与悬挂键；重建后干净；计划漂移能告警；runbook 页 |
+
+## 16. probe 与 drill 库
 
 - **probe**（3–10 分钟）：每个 (能力, 深度) 格位一个抽查题，用于 `kiln review --due` 的间隔重复，也用于 `kiln plan --fast` 的免修证明。
-  台账现在有 130 个能力、169 个格位，其中 101 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
-  （现有 129 道，T1–T9 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
+  台账现在有 136 个能力、175 个格位，其中 105 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
+  （现有 133 道，T1–T10 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
   `design`/`operate` 格位只在有值得重写的判断时出题，`kiln probe --check` 的覆盖率只强制 `apply`。
 - **drill**：纯机制训练（取消安全、`Pin`、`Buf`/`Bytes`、`dyn` 兼容性、迭代器适配器），按需插在 track 里；
   每个 drill 独立、可在 15 分钟内完成，不进任何项目。
 
-## 16. 课程如何组装（给未来的作者/翻译者）
+## 17. 课程如何组装（给未来的作者/翻译者）
 
 1. 新 track 的起点是**能力缺口**：先看台账缺什么深度，再设计项目，而不是先想项目
    （T1 是已交付的参考实现：[t1-mailer.md](t1-mailer.md) §5 列了可以照抄的模式）。

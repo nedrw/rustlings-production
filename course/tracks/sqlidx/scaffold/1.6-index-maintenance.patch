@@ -1,0 +1,106 @@
+--- /dev/null
++++ b/src/maintenance.rs
+@@ -0,0 +1,55 @@
++//! Index maintenance: audit the index against the heap, rebuild it, and watch the plan.
++//!
++//! `sqlidx/1.6-index-maintenance` is the operate step of the track. An index is a second copy of
++//! the truth, and a second copy drifts: a row without an index entry is invisible to lookups, an
++//! index entry without a row is a dangling key, and statistics that nobody refreshed turn a plan
++//! that used the index into one that scans. The drill here is deterministic: audit what drifted,
++//! rebuild from the heap, and report when the plan changed its kind.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use std::collections::BTreeSet;
++
++use crate::Heap;
++use crate::index::BTree;
++use crate::planner::Plan;
++
++/// What the audit found between a heap and its index.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Audit {
++    /// Row ids the heap has and the index does not, in ascending order.
++    pub missing: Vec<u64>,
++    /// Index keys with no row in the heap, in ascending order.
++    pub dangling: Vec<u64>,
++}
++
++impl Audit {
++    /// `true` when the index and the heap agree.
++    #[must_use]
++    pub fn is_clean(&self) -> bool {
++        self.missing.is_empty() && self.dangling.is_empty()
++    }
++}
++
++/// Compare a heap with an index and name what drifted.
++#[must_use]
++pub fn audit(heap: &Heap, index: &BTree) -> Audit {
++    let _ = (heap, index);
++    todo!("missing row ids and dangling index keys, sorted")
++}
++
++/// Build an index that holds exactly the heap's row ids.
++#[must_use]
++pub fn rebuild(heap: &Heap) -> BTree {
++    let _ = heap;
++    todo!("a fresh index with one entry per row")
++}
++
++/// `true` when the plan changed its kind (index scan ↔ sequential scan) between two statistics.
++#[must_use]
++pub fn plan_drift(before: &Plan, after: &Plan) -> bool {
++    let _ = (before, after);
++    todo!("compare the two plan kinds")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -16,6 +16,7 @@
+ // kiln:scaffold:begin
+ pub mod cost;
+ pub mod index;
++pub mod maintenance;
+ pub mod planner;
+ pub mod stats;
+ // kiln:scaffold:end
+--- /dev/null
++++ b/docs/maintenance.md
+@@ -0,0 +1,35 @@
++# Index maintenance: the audit, the rebuild, and the drift
++
++This page is the runbook half of `sqlidx/1.6-index-maintenance`. The index is a second copy of the
++table, and the second copy can stop matching the first.
++
++## The audit
++
++`audit(heap, index)` compares the two sets of row ids and names what drifted, in ascending order:
++
++- **missing** — a row id the heap has and the index does not: point lookups that would find the row
++  by scanning will now miss it;
++- **dangling** — an index key with no row in the heap: a lookup that returns nothing, and a page
++  worth of wasted space.
++
++`is_clean()` is true only when both lists are empty.
++
++## The runbook
++
++1. Run `audit`; if it is clean, stop.
++2. If `dangling` is non-empty, the index kept a key past a delete — rebuild from the heap.
++3. If `missing` is non-empty, writes landed in the heap without reaching the index — rebuild, then
++   find which write path skipped the index.
++4. `rebuild(heap)` walks the heap once and produces a fresh index with one entry per row; audit the
++   result and expect a clean report.
++5. Recompute the statistics after the rebuild: a `stale` histogram is the next incident.
++
++## What to watch
++
++- **plan drift** — `plan_drift(before, after)` is true when the chosen plan changed its kind
++  (`IndexScan` to `SeqScan` or back) between two statistics snapshots. A silent switch to a scan is
++  the alert, not the scan itself.
++- **index bloat** — size the index against the heap: an index much larger than the rows it covers
++  is one that needs a rebuild.
++- **unused indexes** — an index no plan picks costs every write and buys nothing; drop it after
++  checking the plans.

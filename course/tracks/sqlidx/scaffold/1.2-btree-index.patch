@@ -1,0 +1,99 @@
+--- /dev/null
++++ b/src/index.rs
+@@ -0,0 +1,86 @@
++//! The B-tree index: a point and range lookup that reads a few nodes, not every page.
++//!
++//! `sqlidx/1.2-btree-index` is the second half of the storage story `1.1` opened. A heap scan pays
++//! for every page, which is the right price for a full table and the wrong one for a point lookup.
++//! An index is a tree of keys (the row ids) whose every node holds a bounded number of keys: a
++//! lookup reads one node per level, and the height grows logarithmically with the number of rows.
++//!
++//! The tree here is an *order-4 B-tree*: up to three keys per node, split in half when a node
++//! overflows, and merged back by rebuilding when a key is removed. A lookup counts the nodes it
++//! visited, because "the index was used" is a number the cost model (`1.4`) can compare with a
++//! scan's page count.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// The B-tree index over `u64` keys, keyed by row id.
++#[derive(Debug, Clone, Default)]
++pub struct BTree {
++    len: usize,
++}
++
++impl BTree {
++    /// An empty tree.
++    #[must_use]
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    /// How many distinct keys the tree holds.
++    #[must_use]
++    pub fn len(&self) -> usize {
++        self.len
++    }
++
++    /// `true` when the tree holds no key.
++    #[must_use]
++    pub fn is_empty(&self) -> bool {
++        self.len == 0
++    }
++
++    /// How many nodes a root-to-leaf path visits; `0` for an empty tree.
++    #[must_use]
++    pub fn height(&self) -> usize {
++        todo!("the tree's height: one node per level, 0 when empty")
++    }
++
++    /// Insert `key`, or replace its value when it is already there.
++    pub fn insert(&mut self, key: u64, value: u64) {
++        let _ = (key, value);
++        todo!("insert into the tree, splitting a node that overflows")
++    }
++
++    /// The value stored for `key`.
++    #[must_use]
++    pub fn get(&self, key: u64) -> Option<u64> {
++        let _ = key;
++        todo!("walk from the root to the key")
++    }
++
++    /// The value for `key` and how many nodes the lookup read (`0` for an empty tree).
++    #[must_use]
++    pub fn probe(&self, key: u64) -> (Option<u64>, usize) {
++        let _ = key;
++        todo!("walk to the key and count the nodes read")
++    }
++
++    /// Every `(key, value)` pair in key order.
++    #[must_use]
++    pub fn entries(&self) -> Vec<(u64, u64)> {
++        todo!("walk the tree in order")
++    }
++
++    /// Every entry with `low <= key < high`, in key order.
++    #[must_use]
++    pub fn range(&self, low: u64, high: u64) -> Vec<(u64, u64)> {
++        let _ = (low, high);
++        todo!("the half-open range, in key order")
++    }
++
++    /// Remove `key`, answering the value it had.
++    pub fn remove(&mut self, key: u64) -> Option<u64> {
++        let _ = key;
++        todo!("remove the key, keeping the tree searchable")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,6 +14,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may only
+ // *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod index;
+ // kiln:scaffold:end
+ 
+ /// One row in the table.

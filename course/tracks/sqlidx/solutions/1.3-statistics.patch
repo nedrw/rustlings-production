@@ -1,0 +1,79 @@
+--- a/src/stats.rs
++++ b/src/stats.rs
+@@ -10,10 +10,6 @@
+ //! an alert. Keeping the snapshot a plain value is what lets a test show the change instead of
+ //! hiding it behind a cache.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use std::collections::BTreeSet;
+ 
+ /// One histogram bucket: `lower` inclusive, `upper` exclusive (the last may extend past `max`).
+@@ -56,6 +52,63 @@
+ /// histogram of `bucket_count` equal-width buckets.
+ #[must_use]
+ pub fn analyze(values: &[Option<u32>], bucket_count: usize) -> ColumnStats {
+-    let _ = (values, bucket_count);
+-    todo!("rows, nulls, distinct, min/max and the histogram buckets")
++    let rows = values.len() as u64;
++    let mut nulls = 0u64;
++    let mut seen: BTreeSet<u64> = BTreeSet::new();
++    let mut numbers: Vec<u64> = Vec::new();
++    let mut min: Option<u64> = None;
++    let mut max: Option<u64> = None;
++    for value in values {
++        match value {
++            None => nulls = nulls.saturating_add(1),
++            Some(number) => {
++                let number = u64::from(*number);
++                numbers.push(number);
++                seen.insert(number);
++                min = Some(match min {
++                    Some(current) => current.min(number),
++                    None => number,
++                });
++                max = Some(match max {
++                    Some(current) => current.max(number),
++                    None => number,
++                });
++            }
++        }
++    }
++    let non_null = rows.saturating_sub(nulls);
++    let buckets = match (min, max) {
++        (Some(low), Some(high)) if bucket_count > 0 && non_null > 0 => {
++            let span = high.saturating_sub(low).saturating_add(1);
++            let width = span.div_ceil(bucket_count as u64).max(1);
++            let mut buckets: Vec<Bucket> = (0..bucket_count)
++                .map(|index| {
++                    let lower = low.saturating_add(width.saturating_mul(index as u64));
++                    Bucket {
++                        lower,
++                        upper: lower.saturating_add(width),
++                        count: 0,
++                    }
++                })
++                .collect();
++            let last = buckets.len().saturating_sub(1);
++            for number in numbers {
++                let offset = (number - low) / width;
++                let index = usize::try_from(offset).unwrap_or(usize::MAX).min(last);
++                if let Some(bucket) = buckets.get_mut(index) {
++                    bucket.count = bucket.count.saturating_add(1);
++                }
++            }
++            buckets
++        }
++        _ => Vec::new(),
++    };
++    ColumnStats {
++        rows,
++        nulls,
++        distinct: seen.len() as u64,
++        min,
++        max,
++        buckets,
++    }
+ }

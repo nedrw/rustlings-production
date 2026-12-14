@@ -19,7 +19,7 @@ use kiln::caps::{CapabilityId, Level};
 use kiln::info::Course;
 
 /// Track labels used by the curriculum tables (`T1`) and the ids they stand for.
-const TRACKS: [(u32, &str); 9] = [
+const TRACKS: [(u32, &str); 10] = [
     (1, "mailer"),
     (2, "relay"),
     (3, "jobq"),
@@ -29,6 +29,7 @@ const TRACKS: [(u32, &str); 9] = [
     (7, "broker"),
     (8, "rpc"),
     (9, "platform"),
+    (10, "sqlidx"),
 ];
 
 fn repository_root() -> PathBuf {
@@ -118,6 +119,7 @@ fn positions_from_document() -> BTreeSet<String> {
         ("## 12. T7", "## 13.", "broker"),
         ("## 13. T8", "## 14.", "rpc"),
         ("## 14. T9", "## 15.", "platform"),
+        ("## 15. T10", "## 16.", "sqlidx"),
     ];
     let mut positions = BTreeSet::new();
     for (start, end, track) in bounds {
@@ -166,8 +168,8 @@ fn the_ledger_is_the_transcription_of_the_curriculum() {
     );
 
     // The counts the prototype reports, now pinned against the metadata.
-    assert_eq!(ledger.capability_count(), 130);
-    assert_eq!(ledger.slot_count(), 169);
+    assert_eq!(ledger.capability_count(), 136);
+    assert_eq!(ledger.slot_count(), 175);
 
     // Every slot points at a step the curriculum actually lists, and every listed step has one.
     let document_positions = positions_from_document();
@@ -178,8 +180,8 @@ fn the_ledger_is_the_transcription_of_the_curriculum() {
         .collect();
     assert_eq!(
         document_positions.len(),
-        152,
-        "the curriculum has 152 steps"
+        158,
+        "the curriculum has 158 steps"
     );
     assert_eq!(
         ledger_positions, document_positions,

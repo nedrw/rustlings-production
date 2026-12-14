@@ -1,0 +1,74 @@
+--- /dev/null
++++ b/src/stats.rs
+@@ -0,0 +1,61 @@
++//! Column statistics: the numbers a planner reads instead of scanning the table.
++//!
++//! `sqlidx/1.3-statistics` is the step where the engine starts describing its data instead of
++//! touching it. A plan needs an estimate *before* it runs; the estimate comes from a small summary
++//! of a column: how many rows it has, how many are null, how many distinct values appear, the
++//! bounds, and a histogram that spreads the values over equal-width buckets.
++//!
++//! The summary is a snapshot. When the table changes, the old statistics are stale until they are
++//! recomputed — `1.5` turns that staleness into a plan choice, and `1.6` turns a changed plan into
++//! an alert. Keeping the snapshot a plain value is what lets a test show the change instead of
++//! hiding it behind a cache.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use std::collections::BTreeSet;
++
++/// One histogram bucket: `lower` inclusive, `upper` exclusive (the last may extend past `max`).
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Bucket {
++    /// The first value the bucket counts.
++    pub lower: u64,
++    /// One past the last value the bucket counts.
++    pub upper: u64,
++    /// How many non-null values landed in the bucket.
++    pub count: u64,
++}
++
++/// What a column's values add up to.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ColumnStats {
++    /// How many rows were seen, nulls included.
++    pub rows: u64,
++    /// How many rows had no value.
++    pub nulls: u64,
++    /// How many different non-null values appeared.
++    pub distinct: u64,
++    /// The smallest non-null value, if any.
++    pub min: Option<u64>,
++    /// The largest non-null value, if any.
++    pub max: Option<u64>,
++    /// The histogram; empty when the column has no values or `bucket_count` is 0.
++    pub buckets: Vec<Bucket>,
++}
++
++impl ColumnStats {
++    /// How many rows have a value (rows minus nulls).
++    #[must_use]
++    pub fn non_null(&self) -> u64 {
++        self.rows.saturating_sub(self.nulls)
++    }
++}
++
++/// Analyze one column of optional ages into row count, nulls, distinct values, bounds and a
++/// histogram of `bucket_count` equal-width buckets.
++#[must_use]
++pub fn analyze(values: &[Option<u32>], bucket_count: usize) -> ColumnStats {
++    let _ = (values, bucket_count);
++    todo!("rows, nulls, distinct, min/max and the histogram buckets")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -15,6 +15,7 @@
+ // *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod index;
++pub mod stats;
+ // kiln:scaffold:end
+ 
+ /// One row in the table.

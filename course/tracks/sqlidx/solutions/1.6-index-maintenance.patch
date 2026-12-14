@@ -1,0 +1,57 @@
+--- a/src/maintenance.rs
++++ b/src/maintenance.rs
+@@ -6,10 +6,6 @@
+ //! that used the index into one that scans. The drill here is deterministic: audit what drifted,
+ //! rebuild from the heap, and report when the plan changed its kind.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use std::collections::BTreeSet;
+ 
+ use crate::Heap;
+@@ -36,20 +32,37 @@
+ /// Compare a heap with an index and name what drifted.
+ #[must_use]
+ pub fn audit(heap: &Heap, index: &BTree) -> Audit {
+-    let _ = (heap, index);
+-    todo!("missing row ids and dangling index keys, sorted")
++    let rows = heap.scan().rows;
++    let heap_ids: BTreeSet<u64> = rows.iter().map(|row| row.id).collect();
++    let entries = index.entries();
++    let index_ids: BTreeSet<u64> = entries.iter().map(|(key, _)| *key).collect();
++    let mut missing: Vec<u64> = heap_ids
++        .iter()
++        .copied()
++        .filter(|id| !index_ids.contains(id))
++        .collect();
++    let mut dangling: Vec<u64> = entries
++        .iter()
++        .map(|(key, _)| *key)
++        .filter(|key| !heap_ids.contains(key))
++        .collect();
++    missing.sort_unstable();
++    dangling.sort_unstable();
++    Audit { missing, dangling }
+ }
+ 
+ /// Build an index that holds exactly the heap's row ids.
+ #[must_use]
+ pub fn rebuild(heap: &Heap) -> BTree {
+-    let _ = heap;
+-    todo!("a fresh index with one entry per row")
++    let mut index = BTree::new();
++    for row in heap.scan().rows {
++        index.insert(row.id, row.id);
++    }
++    index
+ }
+ 
+ /// `true` when the plan changed its kind (index scan ↔ sequential scan) between two statistics.
+ #[must_use]
+ pub fn plan_drift(before: &Plan, after: &Plan) -> bool {
+-    let _ = (before, after);
+-    todo!("compare the two plan kinds")
++    std::mem::discriminant(before) != std::mem::discriminant(after)
+ }

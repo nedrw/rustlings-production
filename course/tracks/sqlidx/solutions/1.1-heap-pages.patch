@@ -1,0 +1,31 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -72,13 +72,25 @@
+ 
+     /// Insert `row` into the first page with room, allocating one when needed; answer its page.
+     pub fn insert(&mut self, row: Row) -> usize {
+-        let _ = row;
+-        todo!("put the row in the first page with room, or a new page")
++        for (index, page) in self.pages.iter_mut().enumerate() {
++            if page.len() < ROWS_PER_PAGE {
++                page.push(row);
++                return index;
++            }
++        }
++        self.pages.push(vec![row]);
++        self.pages.len().saturating_sub(1)
+     }
+ 
+     /// Read every page once and answer the rows and how many pages were read.
+     #[must_use]
+     pub fn scan(&self) -> Scan {
+-        todo!("read every page once, in page order")
++        let pages_read = self.pages.len();
++        let rows = self
++            .pages
++            .iter()
++            .flat_map(|page| page.iter().cloned())
++            .collect();
++        Scan { rows, pages_read }
+     }
+ }

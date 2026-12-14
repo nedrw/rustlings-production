@@ -1,0 +1,75 @@
+--- a/src/planner.rs
++++ b/src/planner.rs
+@@ -5,10 +5,6 @@
+ //! a scan, and the scan's estimate comes from the histogram. `explain` renders the chosen plan
+ //! with its estimate so a reader can see the decision instead of guessing at it.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::stats::ColumnStats;
+ 
+ /// What a query asks of a column.
+@@ -40,20 +36,55 @@
+ /// Estimate how many non-null rows satisfy `age >= low` from the column's bounds.
+ #[must_use]
+ pub fn estimate_age_at_least(stats: &ColumnStats, low: u32) -> u64 {
+-    let _ = (stats, low);
+-    todo!("the linear estimate from min/max and the row count")
++    let non_null = stats.non_null();
++    if non_null == 0 {
++        return 0;
++    }
++    let (Some(min), Some(max)) = (stats.min, stats.max) else {
++        return 0;
++    };
++    let low = u64::from(low);
++    if low <= min {
++        return non_null;
++    }
++    if low > max {
++        return 0;
++    }
++    let span = max.saturating_sub(min).saturating_add(1);
++    let qualifying = max.saturating_sub(low).saturating_add(1);
++    non_null.saturating_mul(qualifying) / span.max(1)
+ }
+ 
+ /// Choose the access path for `predicate`.
+ #[must_use]
+ pub fn plan(predicate: &Predicate, stats: &ColumnStats, has_id_index: bool) -> Plan {
+-    let _ = (predicate, stats, has_id_index);
+-    todo!("index for an indexed equality; scan with an estimate otherwise")
++    match predicate {
++        Predicate::IdEquals(key) => {
++            if has_id_index {
++                Plan::IndexScan {
++                    key: *key,
++                    estimated_rows: 1,
++                }
++            } else {
++                Plan::SeqScan {
++                    estimated_rows: stats.rows,
++                }
++            }
++        }
++        Predicate::AgeAtLeast(low) => Plan::SeqScan {
++            estimated_rows: estimate_age_at_least(stats, *low),
++        },
++    }
+ }
+ 
+ /// Render a plan the way `EXPLAIN` shows it.
+ #[must_use]
+ pub fn explain(plan: &Plan) -> String {
+-    let _ = plan;
+-    todo!("one line naming the plan and its estimated rows")
++    match plan {
++        Plan::IndexScan {
++            key,
++            estimated_rows,
++        } => format!("IndexScan id = {key} using idx_id (estimated rows={estimated_rows})"),
++        Plan::SeqScan { estimated_rows } => format!("SeqScan (estimated rows={estimated_rows})"),
++    }
+ }

@@ -16,7 +16,7 @@ rustlings 的训练场是「单文件小题」；这门课的训练场是**五�
 
 | 项 | 结论 | 对设计的影响 |
 | --- | --- | --- |
-| 时长 | 不限制，优先内容完整性 | 课程规模扩到 9 条 track / 152 步；慢闸门可以放心保留；里程碑以「内容完整度」验收而不是工期 |
+| 时长 | 不限制，优先内容完整性 | 课程规模扩到 10 条 track / 158 步；慢闸门可以放心保留；里程碑以「内容完整度」验收而不是工期 |
 | 项目 | 多条 track，从简单到复杂；复杂项目不得重复简单项目的内容 | 新增**能力台账（capability ledger）+ 去重 lint**，见 §3 D4 与 [curriculum.md](curriculum.md) |
 | 首条 track | 邮件微服务（题材参考《Zero To Production in Rust》） | T1 `mailer`，见 [curriculum.md](curriculum.md) |
 | 内容语言 | 英文为源，但预留切换接口，后续可能加语言 | 全套 i18n 目录约定 + 回退链 + 翻译漂移检测，见 §3 D5 与 [authoring.md](authoring.md) |
@@ -39,7 +39,7 @@ rustlings 的训练场是「单文件小题」；这门课的训练场是**五�
 
 | 机制 | 内容 | 对应生产现实 |
 | --- | --- | --- |
-| A 项目脊骨 | 9 条 track，每条都是完整项目（T1→T9 依次变难） | 真实代码库的历史负担 |
+| A 项目脊骨 | 10 条 track，每条都是完整项目（T1→T10 依次变难） | 真实代码库的历史负担 |
 | B 不可篡改规格 | 规格测试只读 + SHA-256 校验 + `kiln spec restore` | 需求/测试不由实现者修改 |
 | C 生产闸门 | lint 阶梯只升不降、变异测试、性能预算、公开 API 基线、依赖审计、unsafe 预算 | 评审与 CI 的实际标准 |
 | D 运维视角 | 优雅停机、故障演练、runbook、SLO、在线迁移 | 交付之后那 90% 的工作 |
@@ -291,7 +291,7 @@ T1 的 `mailer/1.22-runbook` 是这个题型的参考样本（正文、规格、
 
 ## 7. 课程体系
 
-完整内容见 **[docs/curriculum.md](curriculum.md)**：能力注册表、track 依赖关系、9 条 track 的全部阶段与步骤、以及「同一能力跨 track 演进」的实例对照。
+完整内容见 **[docs/curriculum.md](curriculum.md)**：能力注册表、track 依赖关系、10 条 track 的全部阶段与步骤、以及「同一能力跨 track 演进」的实例对照。
 
 概览：
 
@@ -305,10 +305,11 @@ T1 的 `mailer/1.22-runbook` 是这个题型的参考样本（正文、规格、
 | T6 | `cache` 读缓存层 | 中 | 8 | 读穿与失效、单飞、过期抖动、版本化键、两层、命中率 SLO、熔断 |
 | T7 | `broker` 分区消息日志 | 中 | 9 | 分区路由、提交偏移、再平衡、lag、重放、顺序、恰好一次、模式演进 |
 | T8 | `rpc` 契约先行的 RPC 层 | 中 | 5 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用 |
-| T9 | `platform` 服务上线的那一层 | 中高 | 7 | 探针接线、发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练 | 共识与成员变更、确定性模拟测试、线性一致读、mTLS、集群故障演练 |
+| T9 | `platform` 服务上线的那一层 | 中高 | 7 | 探针接线、发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练 |
+| T10 | `sqlidx` 小型 SQL 引擎 **已交付** | 中高 | 6 | 堆页与 B-tree、统计信息与直方图、代价模型、计划与 EXPLAIN、索引维护 |
 
-默认学习路径是 T1→T2→T3→T4；T5 可选，T6–T9 是补齐横向能力域的四条独立 track（M6–M10 交付），
-T10 capstone 不是 track（见 [capstone.md](capstone.md)）。每条 track 自成一个交付，前一条的代码不被
+默认学习路径是 T1→T2→T3→T4；T5 可选，T6–T10 是补齐横向能力域的五条独立 track（M6–M11 交付），
+capstone 不是 track（见 [capstone.md](capstone.md)）。每条 track 自成一个交付，前一条的代码不被
 后一条复用（§3 D6）。
 
 **关于门的阶梯：** §6 的"只升不降"是**一条 track 内部**的规则——第 N 步引入的门，第 N+1 步起一直在。
@@ -406,8 +407,8 @@ T2 `relay` 的 24 步**全部交付**（正文、规格、scaffold、参考解�
 [handoff-m1.md](handoff-m1.md)。
 
 **M6–M10 已交付**（2026-10）：补探题到 100% apply 覆盖；新增四条 track（T6 `cache` 8 步、
-T7 `broker` 9 步、T8 `rpc` 5 步、T9 `platform` 7 步）；capstone 见下。台账到 130 能力 / 169 槽位 /
-152 步，探题 129 道覆盖 101/101 apply 槽位。
+T7 `broker` 9 步、T8 `rpc` 5 步、T9 `platform` 7 步）；capstone 见下。台账到 136 能力 / 175 槽位 /
+158 步，探题 133 道覆盖 105/105 apply 槽位。
 
 **M10 已交付**（2026-10）：capstone 不是一条 track，而是一张**门 + 清单**——`kiln capstone [PATH]`
 用课程已有的通用门（fmt、clippy@1、no-todo、docs:public、exit-code）判一个自由项目，外加一条

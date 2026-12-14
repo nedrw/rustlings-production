@@ -1,0 +1,41 @@
+--- a/src/cost.rs
++++ b/src/cost.rs
+@@ -5,34 +5,26 @@
+ //! clock, so the same tree always gets the same estimate and a test can assert the estimate equals
+ //! what the heap or the index actually counted.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ /// A sequential scan reads every page once.
+ #[must_use]
+ pub fn scan(pages: u64) -> u64 {
+-    let _ = pages;
+-    todo!("the pages a scan reads")
++    pages
+ }
+ 
+ /// A point lookup through the index reads one node per level, then the row's page.
+ #[must_use]
+ pub fn index_lookup(height: u64) -> u64 {
+-    let _ = height;
+-    todo!("the nodes per level plus the row page")
++    height.saturating_add(1)
+ }
+ 
+ /// A nested-loop join reads the inner heap once per outer row.
+ #[must_use]
+ pub fn nested_loop_join(outer_rows: u64, inner_pages: u64) -> u64 {
+-    let _ = (outer_rows, inner_pages);
+-    todo!("outer rows times inner pages")
++    outer_rows.saturating_mul(inner_pages)
+ }
+ 
+ /// A hash join hashes the left rows and probes with the right rows: one visit per row.
+ #[must_use]
+ pub fn hash_join(left_rows: u64, right_rows: u64) -> u64 {
+-    let _ = (left_rows, right_rows);
+-    todo!("left rows plus right rows")
++    left_rows.saturating_add(right_rows)
+ }

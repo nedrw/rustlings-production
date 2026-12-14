@@ -4,8 +4,8 @@
 # value is the step that establishes that depth: "<track>/<phase>.<index>". A missing depth
 # means the course does not teach it at that depth; leaving it out is honest, not an omission.
 #
-# Transcribed from `docs/curriculum.md` §3: 130 capabilities, 169 (capability, depth) slots,
-# covering all 152 authored steps. `kiln lint-caps` cross-checks this file against the authored
+# Transcribed from `docs/curriculum.md` §3: 136 capabilities, 175 (capability, depth) slots,
+# covering all 158 authored steps. `kiln lint-caps` cross-checks this file against the authored
 # `tracks/*/track.toml` files (rule R0) and enforces R1-R6 on top of it.
 #
 # One slot = the step where that depth is *first established*. A step that re-establishes a
@@ -357,6 +357,26 @@ design = "meshkv/5.25"
 
 [capability."coordination/split-brain"]
 operate = "meshkv/5.26"
+
+# T10 `sqlidx` (docs/curriculum.md §15): heap pages, one B-tree index, statistics, a cost model, a
+# planner and the maintenance drill around them.
+[capability."store/heap-pages"]
+apply = "sqlidx/1.1"
+
+[capability."store/btree-index"]
+apply = "sqlidx/1.2"
+
+[capability."query/statistics"]
+apply = "sqlidx/1.3"
+
+[capability."query/cost-model"]
+apply = "sqlidx/1.4"
+
+[capability."query/planner"]
+design = "sqlidx/1.5"
+
+[capability."ops/index-maintenance"]
+operate = "sqlidx/1.6"
 
 # T6 `cache` (docs/curriculum.md §11). A read cache over a slow store; the clock is a parameter,
 # so every expiry rule is deterministic.

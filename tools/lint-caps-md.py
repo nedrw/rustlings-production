@@ -21,7 +21,7 @@ rank = {l: i for i, l in enumerate(LEVELS)}
 def key(pos):                       # "3.14" -> (3, 14) 便于排序，同时保留原串用于打印
     a, b = pos.split('.'); return (int(a), int(b))
 
-cell_re = re.compile(r'^T(\d)·(\d+\.\d+)$')
+cell_re = re.compile(r'^T(\d+)·(\d+\.\d+)$')
 ledger = collections.defaultdict(dict)
 for line in ledger_doc.splitlines():
     if not line.startswith('|'): continue
@@ -36,13 +36,28 @@ for line in ledger_doc.splitlines():
 teach_re = re.compile(r'`([a-z0-9-]+/[a-z0-9-]+)@(aware|apply|design|operate)`')
 step_re  = re.compile(r'^(\d+)\.(\d+)$')
 steps = collections.defaultdict(dict)
+# Only the track step tables (§6 onwards) carry track numbers: a `## N. T<n>` heading names the
+# track every row under it belongs to (T10 has two digits, and `1.1` in its table is not T1).
+track_heading = re.compile(r'^## \d+\. T(\d+)')
+current_track = None
 for line in full.splitlines():
-    if not line.startswith('|'): continue
+    heading = track_heading.match(line)
+    if heading:
+        current_track = int(heading.group(1))
+        continue
+    if line.startswith('## '):
+        if not line.startswith('## 4.') and not line.startswith('## 3.'):
+            current_track = None
+        continue
+    if current_track is None or not line.startswith('|'):
+        continue
     cols = [c.strip() for c in line.strip().strip('|').split('|')]
-    if len(cols) < 3: continue
+    if len(cols) < 3:
+        continue
     m = step_re.match(cols[0])
-    if not m: continue
-    tr, st = int(m.group(1)), f"{m.group(1)}.{m.group(2)}"
+    if not m:
+        continue
+    tr, st = current_track, f"{m.group(1)}.{m.group(2)}"
     for cap, lv in teach_re.findall(line):
         if steps[(tr, st)].get(cap) and rank[steps[(tr, st)][cap]] >= rank[lv]:
             print(f"  !! 同一步同能力多深度: T{tr}·{st} {cap}")
