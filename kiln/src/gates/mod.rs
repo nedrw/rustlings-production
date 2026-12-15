@@ -39,6 +39,7 @@ pub mod clippy;
 pub mod conformance;
 pub mod container_repro;
 pub mod coverage;
+pub mod deny;
 pub mod docs_public;
 pub mod exit_code;
 pub mod fmt;

@@ -250,11 +250,11 @@ static CATALOGUE: &[GateDef] = &[
         name: "deny",
         tool: Some(Tool::CargoDeny),
         purpose: "licences, versions and sources follow policy",
-        run: None,
-        status: GateStatus::Pending(
-            "stays a `should` gate: `cargo-deny` is not part of the toolchain baseline, so a step that \
-             declared it `must` would go red on a good machine (plan §10)",
-        ),
+        // `cargo-deny` is not part of the toolchain baseline, so this stays a *should* gate
+        // (`?deny`): the gate is ready to run the policy file where the tool is installed, and
+        // reports `blocked` with the install command where it is not (plan §10).
+        run: Some(crate::gates::deny::run),
+        status: GateStatus::Ready,
     },
     GateDef {
         name: "unsafe-budget",
@@ -396,6 +396,7 @@ mod tests {
                 "mutants",
                 "coverage",
                 "bench-budget",
+                "deny",
                 "unsafe-budget",
                 "semver",
                 "sim",
@@ -414,10 +415,12 @@ mod tests {
                 gate.name
             );
         }
-        // The one gate that *is* a wrapper around an external binary stays `should`, and says so:
-        // `cargo-deny` is not part of the toolchain baseline (plan §10), so a step that declared
-        // `deny` as `must` would go red on a machine that is perfectly fine.
+        // The one gate that wraps an external binary still reports `blocked` when the tool is
+        // missing (it is not part of the toolchain baseline), so steps keep declaring it as the
+        // `should` gate `?deny` (plan §10).
         let deny = lookup("deny").expect("`deny` is catalogued");
         assert_eq!(deny.tool, Some(Tool::CargoDeny));
+        assert_eq!(deny.status, GateStatus::Ready);
+        assert!(deny.run.is_some());
     }
 }

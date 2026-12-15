@@ -159,7 +159,7 @@ step's own `links` gate).
 - On the current tree (M15, all fourteen tracks): `kiln lint-caps` — `168 capabilities · 207
   slots · 187 ledger positions · 187 authored steps`, no issues; `kiln links` — 408 pages,
   1211 links, 388 external targets, 0 findings; `kiln probe --check` — 157/157 references,
-  coverage 129/129 apply slots; `cargo test -p kiln` — 398 + 22 + 1 + 1 + 1;
+  coverage 129/129 apply slots; `cargo test -p kiln` — 400 + 23 + 1 + 1 + 1;
   `cargo xtask ci` — **70 min**, every track's `selftest` green (187/187), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
   `{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 24, steps: 24}` (625 s, M4 tree).
@@ -204,13 +204,13 @@ cargo run -p kiln -- i18n status
 ```
 
 Also in: the course metadata under `course/` (`course.toml`, `capabilities.toml`, the step tables in
-`tracks/<track>/track.toml`); the capability rules R0–R6 as `kiln lint-caps`; twenty implemented
+`tracks/<track>/track.toml`); the capability rules R0–R6 as `kiln lint-caps`; twenty-one implemented
 gates — the eleven fast ones (`spec-integrity` / `caps` / `fmt` / `clippy@N` / `no-todo` /
-`docs:public` / `exit-code` / `i18n` / `images` / `container-repro` / `links`) and the nine that M2
+`docs:public` / `exit-code` / `i18n` / `images` / `container-repro` / `links`), the nine that M2
 and M3 added (`mutants` / `coverage` / `bench-budget` / `semver` / `unsafe-budget` / `conformance` /
-`sim` / `soak` / `fuzz`) — plus `timeout`, which is the runner's own deadline rather than a per-step
-gate (plan.md §6), and `deny`, which the catalogue holds until `cargo-deny` joins the toolchain
-baseline; `list` / `caps` / `run` / `check` / `hint` / `reset` /
+`sim` / `soak` / `fuzz`), and the supply-chain `deny` gate (a `should` gate that runs `deny.toml`
+through `cargo-deny` where installed and blocks with the install hint where not) — plus `timeout`,
+which is the runner's own deadline rather than a per-step gate (plan.md §6); `list` / `caps` / `run` / `check` / `hint` / `reset` /
 `solution` / `spec restore` / `spec manifest` / `selftest` / `verify` / `watch` / `doctor` / `images` /
 `links` / `i18n status` / `plan` / `skip` / `probe` / `review`; and the locale fallback chain.
 `tools/lint-caps-md.py` is the prototype the
@@ -221,8 +221,8 @@ which is why it is kept:
 python3 tools/lint-caps-md.py   # 168 capabilities, 187 steps, 207 (capability, depth) slots, 0 issues
 ```
 
-What is not in yet: hosting for the generated site (`kiln site` writes files; no host is chosen),
-and the supply-chain `deny` gate (the last roadmap item tracked outside the plan's tracks). Full
+What is not in yet: hosting for the generated site (`kiln site` writes files; no host is chosen).
+Full
 `cargo xtask ci` runs on the development machine (offline, reusing the land target directory), all
 187/187: 1 h 33 min (`6096903`), 2 h 20 min (`a8bef9d`), 2 h 45 min (`044751b`), 50 min (`0bda595`),
 46 min (`e81001d`), 54 min (`b4186a4`), 59 min (`78c1fe8`), 65 min (`0f38b5a`) and 70 min (`b2e2f8e`). The tool records no per-check durations, so treat the spread as load and

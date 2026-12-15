@@ -285,8 +285,9 @@ mod tests {
     fn the_catalogue_declares_which_gates_are_pending_and_why() {
         // A pending gate must say why it is not implemented, because `kiln check` prints the reason
         // instead of a verdict. The slow gates left this list when M2 brought their implementations
-        // (handoff M2 §1) and `sim`/`soak` followed in M3, alongside the new `fuzz`; what is left is
-        // either enforced elsewhere or deliberately not built yet.
+        // (handoff M2 §1), `sim`/`soak`/`fuzz` followed in M3, and `deny` is now implemented too
+        // (blocked without `cargo-deny`, ready where the tool is installed); what is left is
+        // enforced by the runner itself rather than by a per-step gate.
         let pending: Vec<(&str, &str)> = catalogue()
             .iter()
             .filter_map(|gate| match gate.status {
@@ -296,20 +297,11 @@ mod tests {
             .collect();
         assert_eq!(
             pending.iter().map(|(name, _)| *name).collect::<Vec<&str>>(),
-            ["timeout", "deny"],
+            ["timeout"],
             "a gate moved between ready and pending"
         );
         for (name, reason) in &pending {
             assert!(!reason.is_empty(), "{name} is pending without a reason");
         }
-        // `deny` is the interesting one: pending is right for it even when it is implemented one day,
-        // because its reason is that it must stay a *should* gate.
-        let deny = pending
-            .iter()
-            .find(|(name, _)| *name == "deny")
-            .map(|(_, reason)| *reason)
-            .unwrap_or_default();
-        assert!(deny.contains("should"), "{deny}");
-        assert!(deny.contains("cargo-deny"), "{deny}");
     }
 }

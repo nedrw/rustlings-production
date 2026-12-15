@@ -441,6 +441,44 @@ mod tests {
 }
 
 #[test]
+fn the_deny_gate_runs_the_policy_file_and_stays_advisory() {
+    let scratch = Scratch::new("deny");
+    let course = course_with(&scratch, &["?deny"], CLEAN);
+    let results = judge(&course, &["?deny"]);
+    assert_eq!(results.len(), 1);
+    assert_eq!(
+        results[0].outcome,
+        Outcome::Failed,
+        "a project without deny.toml fails the policy gate: {}",
+        report(&results)
+    );
+    assert!(
+        results[0].detail.contains("deny.toml"),
+        "{}",
+        results[0].detail
+    );
+    assert!(
+        all_must_passed(&results),
+        "a should gate never breaks a step"
+    );
+
+    scratch.write("app/mailer/deny.toml", "[licenses]\nallow = [\"MIT\"]\n");
+    let results = judge(&course, &["?deny"]);
+    match results[0].outcome {
+        Outcome::Blocked => assert!(
+            results[0]
+                .detail
+                .contains("cargo install cargo-deny --locked"),
+            "a missing cargo-deny must name its install command: {}",
+            results[0].detail
+        ),
+        Outcome::Passed | Outcome::Failed => {}
+        other => panic!("unexpected deny outcome: {other:?} ({})", results[0].detail),
+    }
+    assert!(all_must_passed(&results), "?deny is advisory");
+}
+
+#[test]
 fn a_gate_whose_tool_is_missing_reports_an_install_command() {
     let scratch = Scratch::new("missing-tool");
     // The defect is simulated where it can be: the catalogue must carry an install hint for every

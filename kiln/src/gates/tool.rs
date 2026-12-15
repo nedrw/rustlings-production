@@ -107,7 +107,10 @@ impl Tool {
                 "mutation testing outside the course: the `mutants` gate is implemented in `kiln` and \
                  needs no tool"
             }
-            Tool::CargoDeny => "hand-checking licences and sources: `deny` stays a `should` gate",
+            Tool::CargoDeny => {
+                "running `deny.toml` in the `deny` gate: a `should` gate (`?deny`) until \
+                 `cargo-deny` joins the toolchain baseline"
+            }
             Tool::CargoSemverChecks => {
                 "checking a public API outside the course: the `semver` gate builds the course's own \
                  witness with `cargo test`"
