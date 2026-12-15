@@ -1,0 +1,63 @@
+--- /dev/null
++++ b/src/commit.rs
+@@ -0,0 +1,50 @@
++//! Commit acknowledgement: whether a write waits for a replica before it is acknowledged.
++//!
++//! `repl/1.3-commit-ack` is the step that names the durability window. An asynchronous commit
++//! is acknowledged as soon as the primary's log holds the record; a synchronous commit is
++//! acknowledged only after every replica handed to it has applied the record. When a synchronous
++//! commit has no replica to wait for, it is refused — the record is already in the primary's
++//! log, but nobody may call it durable, and that difference is exactly what a failover loses.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::replica::Replica;
++use crate::{Op, Wal};
++
++/// How long a commit waits for replication before it is acknowledged.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Mode {
++    /// Answer as soon as the primary's log holds the record.
++    Async,
++    /// Answer only after every replica handed to the commit has applied the record.
++    Sync,
++}
++
++/// Why a commit was not acknowledged.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum CommitError {
++    /// A synchronous commit had no replica to wait for. The record is in the primary's log at
++    /// `lsn`, but it is not acknowledged.
++    NoReplica {
++        /// The LSN the unacknowledged record was appended at.
++        lsn: u64,
++    },
++}
++
++/// Append `op` to `wal` and acknowledge it according to `mode`; answer the LSN.
++///
++/// # Errors
++///
++/// [`CommitError::NoReplica`] when `mode` is [`Mode::Sync`] and `replicas` is empty; the record
++/// is still appended to the primary's log.
++pub fn commit(
++    wal: &mut Wal,
++    replicas: &mut [Replica],
++    op: Op,
++    mode: Mode,
++) -> Result<u64, CommitError> {
++    let _ = (wal, replicas, op, mode);
++    todo!("append, then wait for every replica in Sync mode; refuse a sync commit with no replica")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -16,6 +16,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod commit;
+ pub mod replica;
+ // kiln:scaffold:end
+ 

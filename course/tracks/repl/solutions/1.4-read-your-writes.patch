@@ -1,0 +1,28 @@
+--- a/src/read.rs
++++ b/src/read.rs
+@@ -7,10 +7,6 @@
+ //! advances the token to the replica's LSN, so moving to a *different* replica later cannot go
+ //! backwards: reads are monotonic as well as read-your-writes.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::replica::Replica;
+ 
+ /// A client's freshness token: the smallest LSN its next read must observe.
+@@ -56,6 +52,12 @@
+     key: &str,
+     token: &mut ReadToken,
+ ) -> Result<Option<String>, ReadError> {
+-    let _ = (replica, key, token);
+-    todo!("refuse a replica behind the token, otherwise read and advance the token")
++    if replica.lsn() < token.lsn {
++        return Err(ReadError::Stale {
++            needed: token.lsn,
++            found: replica.lsn(),
++        });
++    }
++    token.lsn = replica.lsn();
++    Ok(replica.get(key).map(str::to_owned))
+ }

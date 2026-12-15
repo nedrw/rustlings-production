@@ -1,0 +1,94 @@
+--- /dev/null
++++ b/src/promote.rs
+@@ -0,0 +1,81 @@
++//! Promotion and fencing: choosing the replica that becomes the new primary, and keeping the
++//! deposed primary out.
++//!
++//! `repl/1.5-promotion` is the failover decision. Promotion picks the most advanced replica
++//! (highest LSN, lowest index on a tie), bumps the epoch, and answers how many records the old
++//! primary had that no replica applied — the data loss a failover cannot hide. A promotion
++//! without a fence is half a failover: the old primary may still be alive and writing. The
++//! [`Fence`] is the storage-side epoch check: it remembers the highest epoch admitted and
++//! refuses every older one, so the deposed primary's writes never land.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::replica::Replica;
++
++/// What a promotion decided.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Promotion {
++    /// The new epoch the promoted primary writes under.
++    pub epoch: u64,
++    /// The LSN the promoted replica had applied: where the new primary starts.
++    pub lsn: u64,
++    /// Records the old primary had that no replica applied: the data loss.
++    pub lost: u64,
++    /// The promoted replica's index among the candidates (lowest on an LSN tie).
++    pub source: usize,
++}
++
++/// Promote the most advanced replica: highest LSN, lowest index on a tie.
++///
++/// `primary_lsn` is the failed primary's last LSN and `epoch` is the epoch before the failover.
++/// Answers `None` when there is no replica to promote.
++#[must_use]
++pub fn promote(replicas: &[Replica], primary_lsn: u64, epoch: u64) -> Option<Promotion> {
++    let _ = (replicas, primary_lsn, epoch);
++    todo!("pick the highest-LSN replica (lowest index on a tie), bump the epoch, count the loss")
++}
++
++/// Why the epoch fence refused a write.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum FenceError {
++    /// A write carried an older epoch than the fence has already admitted.
++    Stale {
++        /// The epoch the refused write carried.
++        offered: u64,
++        /// The highest epoch the fence admitted.
++        current: u64,
++    },
++}
++
++/// The storage-side epoch fence: it remembers the highest epoch admitted and refuses older
++/// ones, so a deposed primary's writes cannot land.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Fence {
++    epoch: u64,
++}
++
++impl Fence {
++    /// A fence that has admitted no epoch yet.
++    #[must_use]
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    /// The highest epoch admitted so far.
++    #[must_use]
++    pub fn epoch(&self) -> u64 {
++        self.epoch
++    }
++
++    /// Admit a write carrying `epoch`, or refuse it when it is older than the fence.
++    ///
++    /// # Errors
++    ///
++    /// [`FenceError::Stale`] when `epoch` is below the highest admitted epoch.
++    pub fn admit(&mut self, epoch: u64) -> Result<(), FenceError> {
++        let _ = epoch;
++        todo!("refuse a stale epoch and remember the highest one admitted")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,6 +17,7 @@
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod commit;
++pub mod promote;
+ pub mod read;
+ pub mod replica;
+ // kiln:scaffold:end

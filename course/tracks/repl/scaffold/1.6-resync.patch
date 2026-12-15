@@ -1,0 +1,81 @@
+--- /dev/null
++++ b/src/resync.rs
+@@ -0,0 +1,68 @@
++//! Resync: bringing a returning old primary (or any lagging replica) back in line with the new
++//! primary, from the retained log or from a snapshot.
++//!
++//! `repl/1.6-resync` is what happens after the promotion. The old primary comes back holding a
++//! log the new primary never had (or missing records the new primary has). The rules are three:
++//! behind but still inside the retained log, apply the tail; behind the retention horizon, the
++//! gap is gone, so restore from a snapshot and apply what follows; ahead of the new primary,
++//! the history diverged and the replica is refused until it is reset from a snapshot. A resync
++//! never silently discards divergent records — it reports [`Resync::Diverged`] and leaves the
++//! replica alone.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::replica::Replica;
++use crate::{State, Wal};
++
++/// A base backup: the state the primary had at `lsn`.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Snapshot {
++    /// The LSN the state corresponds to.
++    pub lsn: u64,
++    /// The state at that LSN.
++    pub state: State,
++}
++
++/// How a returning replica was brought in line.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Resync {
++    /// The replica was already at the new primary's LSN.
++    UpToDate,
++    /// The replica was behind within the retained log and applied the tail.
++    CatchUp {
++        /// The LSN the replica started from.
++        from_lsn: u64,
++        /// The LSN it reached.
++        to_lsn: u64,
++    },
++    /// The replica was behind the retention horizon and was restored from a snapshot before
++    /// catching up to the primary's LSN.
++    Restored {
++        /// The LSN the snapshot corresponded to.
++        snapshot_lsn: u64,
++        /// The LSN the replica had before it was replaced.
++        previous_lsn: u64,
++    },
++    /// The replica was ahead of the new primary: its history diverged and it is refused until
++    /// reset from a snapshot.
++    Diverged {
++        /// The replica's LSN.
++        replica_lsn: u64,
++        /// The new primary's LSN.
++        primary_lsn: u64,
++    },
++}
++
++/// Bring `replica` in line with the new primary's log `wal`.
++///
++/// `retained_from` is the oldest LSN still available in the primary's log; a replica whose LSN
++/// is below it cannot replay the gap from the log and is restored from `snapshot` instead. A
++/// replica ahead of `wal.last_lsn()` is [`Resync::Diverged`] and is left untouched.
++pub fn resync(replica: &mut Replica, wal: &Wal, retained_from: u64, snapshot: &Snapshot) -> Resync {
++    let _ = (replica, wal, retained_from, snapshot);
++    todo!(
++        "catch up from the log, restore from the snapshot when below the horizon, refuse a diverged replica"
++    )
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -20,6 +20,7 @@
+ pub mod promote;
+ pub mod read;
+ pub mod replica;
++pub mod resync;
+ // kiln:scaffold:end
+ 
+ /// One write in the log.

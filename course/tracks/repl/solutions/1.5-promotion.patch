@@ -1,0 +1,52 @@
+--- a/src/promote.rs
++++ b/src/promote.rs
+@@ -8,10 +8,6 @@
+ //! [`Fence`] is the storage-side epoch check: it remembers the highest epoch admitted and
+ //! refuses every older one, so the deposed primary's writes never land.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::replica::Replica;
+ 
+ /// What a promotion decided.
+@@ -33,8 +29,20 @@
+ /// Answers `None` when there is no replica to promote.
+ #[must_use]
+ pub fn promote(replicas: &[Replica], primary_lsn: u64, epoch: u64) -> Option<Promotion> {
+-    let _ = (replicas, primary_lsn, epoch);
+-    todo!("pick the highest-LSN replica (lowest index on a tie), bump the epoch, count the loss")
++    let mut best: Option<(usize, u64)> = None;
++    for (index, replica) in replicas.iter().enumerate() {
++        let lsn = replica.lsn();
++        if best.is_none_or(|(_, best_lsn)| lsn > best_lsn) {
++            best = Some((index, lsn));
++        }
++    }
++    let (source, lsn) = best?;
++    Some(Promotion {
++        epoch: epoch.saturating_add(1),
++        lsn,
++        lost: primary_lsn.saturating_sub(lsn),
++        source,
++    })
+ }
+ 
+ /// Why the epoch fence refused a write.
+@@ -75,7 +83,13 @@
+     ///
+     /// [`FenceError::Stale`] when `epoch` is below the highest admitted epoch.
+     pub fn admit(&mut self, epoch: u64) -> Result<(), FenceError> {
+-        let _ = epoch;
+-        todo!("refuse a stale epoch and remember the highest one admitted")
++        if epoch < self.epoch {
++            return Err(FenceError::Stale {
++                offered: epoch,
++                current: self.epoch,
++            });
++        }
++        self.epoch = epoch;
++        Ok(())
+     }
+ }

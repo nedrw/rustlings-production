@@ -1,0 +1,57 @@
+--- a/src/drill.rs
++++ b/src/drill.rs
+@@ -10,13 +10,10 @@
+ //! The design page `docs/failover.md` states the durability window and the fence; the runbook
+ //! `docs/runbook.md` is the checklist an on-call follows during a real promotion.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::Wal;
+-use crate::promote::{Fence, Promotion};
++use crate::promote::{self, Fence, FenceError, Promotion};
+ use crate::replica::Replica;
++use crate::resync::{self, Resync, Snapshot};
+ 
+ /// What the drill observed.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -44,6 +41,36 @@
+ /// when there is no replica to promote.
+ #[must_use]
+ pub fn run(wal: &Wal, replicas: &[Replica], epoch: u64, fence: &mut Fence) -> Option<Report> {
+-    let _ = (wal, replicas, epoch, fence);
+-    todo!("promote, fence the old epoch, build the new primary's log, and resync the old primary")
++    let promotion = promote::promote(replicas, wal.last_lsn(), epoch)?;
++    let _ = fence.admit(promotion.epoch);
++    let stale_write_refused = matches!(fence.admit(epoch), Err(FenceError::Stale { .. }));
++
++    let mut new_wal = Wal::new();
++    for record in wal.records() {
++        if record.lsn <= promotion.lsn {
++            new_wal.append(record.op.clone());
++        }
++    }
++    let snapshot = Snapshot {
++        lsn: promotion.lsn,
++        state: new_wal.replay_through(promotion.lsn),
++    };
++    let mut old_replica = Replica::restore(wal.last_lsn(), wal.replay_through(wal.last_lsn()));
++    let first = resync::resync(&mut old_replica, &new_wal, 1, &snapshot);
++    let diverged = matches!(first, Resync::Diverged { .. });
++    if diverged {
++        old_replica = Replica::restore(snapshot.lsn, snapshot.state.clone());
++        let _ = resync::resync(&mut old_replica, &new_wal, 1, &snapshot);
++    }
++
++    let kept = promotion.lsn;
++    let lost = promotion.lost;
++    Some(Report {
++        promotion,
++        kept,
++        lost,
++        stale_write_refused,
++        diverged,
++        resynced_lsn: old_replica.lsn(),
++    })
+ }

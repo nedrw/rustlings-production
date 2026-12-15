@@ -1,0 +1,57 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -63,32 +63,46 @@
+     /// The LSN of the last record, or `0` for an empty log.
+     #[must_use]
+     pub fn last_lsn(&self) -> u64 {
+-        todo!("0 for an empty log, otherwise the last record's lsn")
++        self.records.last().map_or(0, |record| record.lsn)
+     }
+ 
+     /// Append `op` and answer the LSN it was assigned.
+     pub fn append(&mut self, op: Op) -> u64 {
+-        let _ = op;
+-        todo!("assign last_lsn + 1 and push the record")
++        let lsn = self.last_lsn().saturating_add(1);
++        self.records.push(Record { lsn, op });
++        lsn
+     }
+ 
+     /// Every record, in LSN order.
+     #[must_use]
+     pub fn records(&self) -> &[Record] {
+-        todo!("the records in order")
++        &self.records
+     }
+ 
+     /// The records with `lsn > after_lsn`, in order.
+     #[must_use]
+     pub fn since(&self, after_lsn: u64) -> Vec<Record> {
+-        let _ = after_lsn;
+-        todo!("records after the given LSN")
++        self.records
++            .iter()
++            .filter(|record| record.lsn > after_lsn)
++            .cloned()
++            .collect()
+     }
+ 
+     /// Replay records with `lsn <= up_to` in order and answer the state they produce.
+     #[must_use]
+     pub fn replay_through(&self, up_to: u64) -> State {
+-        let _ = up_to;
+-        todo!("apply the prefix through up_to")
++        let mut state = State::new();
++        for record in self.records.iter().filter(|record| record.lsn <= up_to) {
++            match &record.op {
++                Op::Put { key, value } => {
++                    state.insert(key.clone(), value.clone());
++                }
++                Op::Delete { key } => {
++                    state.remove(key);
++                }
++            }
++        }
++        state
+     }
+ }

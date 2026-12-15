@@ -1,0 +1,74 @@
+--- /dev/null
++++ b/src/read.rs
+@@ -0,0 +1,61 @@
++//! Read-your-writes on a replica: a token carries the LSN a read must observe, and a replica
++//! behind it refuses instead of answering stale data.
++//!
++//! `repl/1.4-read-your-writes` is the reader's half of the durability window. A client that has
++//! seen a commit at LSN `n` carries a [`ReadToken`] at least `n`; reading from a replica whose
++//! applied LSN is below the token is an error, `Stale`, not an answer. A successful read also
++//! advances the token to the replica's LSN, so moving to a *different* replica later cannot go
++//! backwards: reads are monotonic as well as read-your-writes.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::replica::Replica;
++
++/// A client's freshness token: the smallest LSN its next read must observe.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
++pub struct ReadToken {
++    lsn: u64,
++}
++
++impl ReadToken {
++    /// A token requiring `lsn`: the LSN a commit acknowledged, or a previous read's position.
++    #[must_use]
++    pub fn new(lsn: u64) -> Self {
++        Self { lsn }
++    }
++
++    /// The LSN the next read must observe.
++    #[must_use]
++    pub fn lsn(&self) -> u64 {
++        self.lsn
++    }
++}
++
++/// Why a replica read was refused.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum ReadError {
++    /// The replica has not applied enough of the log to satisfy the token.
++    Stale {
++        /// The LSN the token requires.
++        needed: u64,
++        /// The LSN the replica has applied.
++        found: u64,
++    },
++}
++
++/// Read `key` from `replica`; require the token's LSN, then advance the token to the replica's
++/// LSN. A stale replica is refused and leaves the token unchanged.
++///
++/// # Errors
++///
++/// [`ReadError::Stale`] when the replica's LSN is below the token's.
++pub fn read(
++    replica: &Replica,
++    key: &str,
++    token: &mut ReadToken,
++) -> Result<Option<String>, ReadError> {
++    let _ = (replica, key, token);
++    todo!("refuse a replica behind the token, otherwise read and advance the token")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,6 +17,7 @@
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod commit;
++pub mod read;
+ pub mod replica;
+ // kiln:scaffold:end
+ 

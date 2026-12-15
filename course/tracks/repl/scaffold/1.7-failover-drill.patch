@@ -1,0 +1,146 @@
+--- /dev/null
++++ b/src/drill.rs
+@@ -0,0 +1,49 @@
++//! The failover drill: promote a replica, fence the returning old primary, and resync it.
++//!
++//! `repl/1.7-failover-drill` is the operate step that puts the earlier modules in one scripted
++//! scenario and makes the cost of the durability choice concrete. Synchronously acknowledged
++//! writes survive on the most advanced replica; the asynchronous tail the replicas never saw is
++//! reported as [`Report::lost`]; the old primary's write under its stale epoch is refused by
++//! the fence; and the returning old primary, if it had records the new primary never had, is
++//! `Diverged` and is reset from a snapshot of the new primary before it catches up as a replica.
++//!
++//! The design page `docs/failover.md` states the durability window and the fence; the runbook
++//! `docs/runbook.md` is the checklist an on-call follows during a real promotion.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::Wal;
++use crate::promote::{Fence, Promotion};
++use crate::replica::Replica;
++
++/// What the drill observed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Report {
++    /// The promotion that replaced the failed primary.
++    pub promotion: Promotion,
++    /// Records kept on the new primary (the promoted replica's LSN).
++    pub kept: u64,
++    /// Records lost because they never reached the promoted replica.
++    pub lost: u64,
++    /// Whether the old primary's write under its stale epoch was refused.
++    pub stale_write_refused: bool,
++    /// Whether the returning old primary had diverged (extra records the new primary never had).
++    pub diverged: bool,
++    /// The old primary's LSN after it was reset from a snapshot and caught up as a replica.
++    pub resynced_lsn: u64,
++}
++
++/// Run the scripted failover drill over a failed primary's log and its replicas.
++///
++/// `wal` is the failed primary's log, `replicas` are the replicas at the moment it failed,
++/// `epoch` is the old primary's epoch, and `fence` is the storage fence the old primary wrote
++/// under. The drill promotes the most advanced replica at `epoch + 1`, proves a write carrying
++/// the old `epoch` is refused, and resyncs the old primary as a stale replica. Answers `None`
++/// when there is no replica to promote.
++#[must_use]
++pub fn run(wal: &Wal, replicas: &[Replica], epoch: u64, fence: &mut Fence) -> Option<Report> {
++    let _ = (wal, replicas, epoch, fence);
++    todo!("promote, fence the old epoch, build the new primary's log, and resync the old primary")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,6 +17,7 @@
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod commit;
++pub mod drill;
+ pub mod promote;
+ pub mod read;
+ pub mod replica;
+--- /dev/null
++++ b/docs/failover.md
+@@ -0,0 +1,43 @@
++# Failover: the durability window, the candidate, and the fence
++
++This page is the design half of `repl/1.7-failover-drill`. A primary-replica system answers two
++different questions: how much data may a failure lose, and what stops two nodes from believing
++they are the primary. The first is a commit-policy decision; the second is a fencing decision.
++
++## The durability window
++
++A write-ahead log is acknowledged according to its commit mode. A **synchronous** commit waits
++until every replica it depends on has applied the record, so an acknowledged write survives a
++primary failure: the recovery point objective (RPO) is zero records for those writes, at the
++cost of latency. An **asynchronous** commit is acknowledged as soon as the primary's log has
++the record; a failover can lose the tail the replicas never saw, which is the RPO measured in
++records (`primary_lsn - promoted_lsn`), bought with lower latency. The recovery time objective
++(RTO) is the time to detect the failure, promote a candidate and fence the old primary — not
++the size of the log. data loss is a choice made at commit time and paid at failover time.
++
++## Choosing a candidate
++
++Promotion picks the most advanced replica: the highest applied LSN, and the lowest index on a
++tie so the choice is deterministic. A lagging replica is still a valid candidate when it is the
++best available, but the promotion reports the loss instead of hiding it. Promotion increments
++the epoch — every failover is a new epoch — and the new primary writes under that epoch. The old
++primary's epoch is now stale by construction.
++
++## Fencing the old primary
++
++An epoch nobody checks is a label, not a gate. The storage-side **fencing token** is the epoch
++check: the fence remembers the highest epoch admitted and refuses every write carrying an older
++one. After promotion at epoch `n + 1`, the deposed primary's writes at epoch `n` are refused
++with a stale-epoch error, so a paused or partitioned old primary cannot create split brain —
++two primaries accepting different writes for the same keys. Without the fence, promotion alone
++only decides who *should* win.
++
++## What the drill proves
++
++The drill (`repl/1.7-failover-drill`) runs the whole story deterministically: synchronously
++acknowledged records are on the most advanced replica and survive; the asynchronous tail is
++reported as `lost`; the old primary's stale-epoch write is refused; and the returning old
++primary, if it had records the new primary never had, is reported as diverged and reset from a
++snapshot before catching up. What the model leaves out is honest: there is no network, no
++clock, no disk, and the fence is assumed to be the storage's own conditional write — the point
++is the order of the decisions and what each one costs.
+--- /dev/null
++++ b/docs/runbook.md
+@@ -0,0 +1,35 @@
++# Failover runbook: promote, fence, resync, verify
++
++This is the runbook half of `repl/1.7-failover-drill`. A failover is not finished when a new
++primary starts; it is finished when the old one cannot write, the loss is stated, and the old
++one can rejoin as a replica.
++
++## The drill
++
++1. Observe that the primary is unavailable at `primary_lsn` (the last LSN its log reached).
++2. Choose the most advanced replica (highest applied LSN, lowest index on a tie) and promote
++   it at `epoch + 1` (the promotion bumps the epoch); record `kept` and `lost` for the report.
++3. Admit the new epoch through the storage fence before the new primary accepts writes.
++4. Prove the old epoch is refused: a write carrying the old epoch must fail as stale.
++5. When the old primary returns, resync it as a replica: if it is ahead of the new primary its
++   history diverged, so reset it from a snapshot and catch it up; if it is behind within the
++   retained log, apply the tail; if it is behind the retention horizon, restore it from a
++   snapshot.
++
++## What to check
++
++- Every synchronous acknowledged write is on the new primary; `kept` equals the promoted
++  replica's LSN and `lost` equals `primary_lsn - kept` (the async tail).
++- A stale-epoch write was refused by the fence, and the fence now answers the new epoch.
++- The returning old primary was diverged when it had extra records, was reset from a snapshot,
++  and its final LSN equals the new primary's LSN.
++- A replica that becomes primary must not accept writes before the fence admits the new epoch.
++
++## When not to promote
++
++- There is no replica to promote: report the outage instead of inventing a primary.
++- The storage fence cannot be reached: promoting without fencing is how split brain starts.
++- The only replica is below the retention horizon and no snapshot is available: restore from a
++  backup first; replaying a gap that no longer exists is not a resync.
++- Two candidates claim the same epoch: stop; the fence admits only the higher epoch, and both
++  primaries must be reconciled before serving.

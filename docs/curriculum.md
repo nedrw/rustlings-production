@@ -284,6 +284,19 @@ requires = ["async/graceful-shutdown@apply", "db/atomic-claim@apply"]
 | `search/sharding` | — | T11·1.7 | — | — |
 | `search/relevance-eval` | — | — | — | T11·1.8 |
 
+### 3.15 复制与故障转移
+
+| 能力 | aware | apply | design | operate |
+| --- | --- | --- | --- | --- |
+| `replication/log-replay` | — | T12·1.1 | — | — |
+| `replication/log-shipping` | — | T12·1.2 | — | — |
+| `replication/commit-ack` | — | T12·1.3 | — | — |
+| `replication/read-your-writes` | — | T12·1.4 | — | — |
+| `replication/promotion` | — | T12·1.5 | — | — |
+| `replication/resync` | — | T12·1.6 | — | — |
+| `replication/failover` | — | — | T12·1.7 | — |
+| `replication/failover-drill` | — | — | — | T12·1.7 |
+
 **这张表就是「不重复」的证明**：一个能力在四个深度上各只出现一次，跨 track 只是换项目、换难度、换失败模式。
 
 ## 4. 去重实例：同一能力的四次出现
@@ -345,6 +358,7 @@ flowchart TD
     T8 --> T9["T9 platform 服务上线的那一层（7 步，中高）"]
     T9 --> T10["T10 sqlidx 小型 SQL 引擎（6 步，中高）"]
     T10 --> T11["T11 search 倒排索引搜索引擎（8 步，中高）"]
+    T11 --> T12["T12 repl 主从复制与故障转移（7 步，中高）"]
     P["probe + drill 库（间隔重复）"] -.-> T1
     P -.-> T3
     P -.-> T4
@@ -366,6 +380,7 @@ probe/drill 与 track 解耦：任何深度都可以被抽查。
 | T9 `platform` | T1 的容器与配置 | 探针接线、滚动发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练（`exit` 声明前两个） | 7 teach |
 | T10 `sqlidx` | T1 的 SQL 读写 | 堆页、B-tree 索引、统计信息、代价模型、计划与 EXPLAIN、索引维护 | 6 teach |
 | T11 `search` | T1 的文本与集合习惯 | 分词、倒排索引、查询语言、BM25、增量段、段合并、分片、相关性评测 | 8 teach |
+| T12 `repl` | T7 的日志与偏移习惯 | WAL 重放、副本应用与 lag、同步/异步确认、read-your-writes、提升与栅栏、重新同步、故障转移演练 | 7 teach |
 
 ## 6. T1 `mailer`：邮件订阅微服务（22 步，**已交付**）
 
@@ -667,16 +682,32 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 1.7 | 分片：键决定归属，查询扇出汇聚 | `search/sharding@apply` | 同键同分片；查询覆盖全部分片；top-k 归并确定 |
 | 1.8 | 相关性评测：判定集上的 nDCG/MRR/precision | `search/relevance-eval@operate` | 指标与手算一致；空判定为零；runbook 页 |
 
-## 17. probe 与 drill 库
+## 17. T12 `repl`：主从复制与故障转移（7 步，已交付）
+
+题材：从一份预写日志出发，把主库的写复制到副本、按确认策略等待副本、在副本上做 read-your-writes、
+主库失败时提升最超前的副本并用纪元栅栏挡住旧主、把回来的旧主当落后副本重新同步，最后跑一遍故障转移
+演练并写下设计页与 runbook。没有网络也没有时钟：位置是 LSN 整数，丢失按记录条数计，每一步都能手算。
+
+| # | 步骤 | teaches | 过关条件（要点） |
+| --- | --- | --- | --- |
+| 1.1 | 日志是真相：LSN、追加与前缀重放 | `replication/log-replay@apply` | LSN 从 1 连续递增；重放按序、删除幂等；`since` 与 `replay_through` 是前缀 |
+| 1.2 | 副本是同一份日志的第二次应用 | `replication/log-shipping@apply` | 只应用到指定 LSN；重复应用幂等；`lag` = 主库 LSN − 副本 LSN；快照恢复后可追尾 |
+| 1.3 | 提交只在该持久时才被确认 | `replication/commit-ack@apply` | 异步立即确认、副本不等待；同步等所有副本应用；无副本时返回错误但记录已进日志 |
+| 1.4 | 副本读只和它的 LSN 一样新 | `replication/read-your-writes@apply` | 读写令牌；落后副本返回 Stale；令牌单调不回退 |
+| 1.5 | 提升最超前的副本，用纪元挡住旧主 | `replication/promotion@apply` | 选 LSN 最大（平局取小下标）；纪元 +1；丢失 = 主库尾部 − 新主 LSN；栅栏拒绝旧纪元 |
+| 1.6 | 旧主回来：落后就追，分叉就重置 | `replication/resync@apply` | 保留期内追日志；低于保留期从快照恢复；超前判分叉、不改动 |
+| 1.7 | 故障转移演练与设计：RPO 是同步策略的账单 | `replication/failover@design`、`replication/failover-drill@operate` | 演练：提升、拒旧纪元写、分叉重置并追平；设计页与 runbook 页 |
+
+## 18. probe 与 drill 库
 
 - **probe**（3–10 分钟）：每个 (能力, 深度) 格位一个抽查题，用于 `kiln review --due` 的间隔重复，也用于 `kiln plan --fast` 的免修证明。
-  台账现在有 144 个能力、183 个格位，其中 111 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
-  （现有 139 道，T1–T11 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
+  台账现在有 152 个能力、191 个格位，其中 117 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
+  （现有 145 道，T1–T12 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
   `design`/`operate` 格位只在有值得重写的判断时出题，`kiln probe --check` 的覆盖率只强制 `apply`。
 - **drill**：纯机制训练（取消安全、`Pin`、`Buf`/`Bytes`、`dyn` 兼容性、迭代器适配器），按需插在 track 里；
   每个 drill 独立、可在 15 分钟内完成，不进任何项目。
 
-## 18. 课程如何组装（给未来的作者/翻译者）
+## 19. 课程如何组装（给未来的作者/翻译者）
 
 1. 新 track 的起点是**能力缺口**：先看台账缺什么深度，再设计项目，而不是先想项目
    （T1 是已交付的参考实现：[t1-mailer.md](t1-mailer.md) §5 列了可以照抄的模式）。

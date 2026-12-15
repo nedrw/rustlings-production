@@ -1,0 +1,48 @@
+--- a/src/resync.rs
++++ b/src/resync.rs
+@@ -9,10 +9,6 @@
+ //! never silently discards divergent records — it reports [`Resync::Diverged`] and leaves the
+ //! replica alone.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::replica::Replica;
+ use crate::{State, Wal};
+ 
+@@ -61,8 +57,30 @@
+ /// is below it cannot replay the gap from the log and is restored from `snapshot` instead. A
+ /// replica ahead of `wal.last_lsn()` is [`Resync::Diverged`] and is left untouched.
+ pub fn resync(replica: &mut Replica, wal: &Wal, retained_from: u64, snapshot: &Snapshot) -> Resync {
+-    let _ = (replica, wal, retained_from, snapshot);
+-    todo!(
+-        "catch up from the log, restore from the snapshot when below the horizon, refuse a diverged replica"
+-    )
++    let primary_lsn = wal.last_lsn();
++    if replica.lsn() > primary_lsn {
++        return Resync::Diverged {
++            replica_lsn: replica.lsn(),
++            primary_lsn,
++        };
++    }
++    if replica.lsn() == primary_lsn {
++        return Resync::UpToDate;
++    }
++    if replica.lsn() < retained_from {
++        let previous_lsn = replica.lsn();
++        *replica = Replica::restore(snapshot.lsn, snapshot.state.clone());
++        replica.apply_through(wal, primary_lsn);
++        Resync::Restored {
++            snapshot_lsn: snapshot.lsn,
++            previous_lsn,
++        }
++    } else {
++        let from_lsn = replica.lsn();
++        replica.apply_through(wal, primary_lsn);
++        Resync::CatchUp {
++            from_lsn,
++            to_lsn: replica.lsn(),
++        }
++    }
+ }

@@ -1,0 +1,33 @@
+--- a/src/commit.rs
++++ b/src/commit.rs
+@@ -6,10 +6,6 @@
+ //! commit has no replica to wait for, it is refused — the record is already in the primary's
+ //! log, but nobody may call it durable, and that difference is exactly what a failover loses.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::replica::Replica;
+ use crate::{Op, Wal};
+ 
+@@ -45,6 +41,17 @@
+     op: Op,
+     mode: Mode,
+ ) -> Result<u64, CommitError> {
+-    let _ = (wal, replicas, op, mode);
+-    todo!("append, then wait for every replica in Sync mode; refuse a sync commit with no replica")
++    let lsn = wal.append(op);
++    match mode {
++        Mode::Async => Ok(lsn),
++        Mode::Sync => {
++            if replicas.is_empty() {
++                return Err(CommitError::NoReplica { lsn });
++            }
++            for replica in replicas {
++                replica.apply_through(wal, lsn);
++            }
++            Ok(lsn)
++        }
++    }
+ }

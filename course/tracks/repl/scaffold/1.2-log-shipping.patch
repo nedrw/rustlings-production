@@ -1,0 +1,80 @@
+--- /dev/null
++++ b/src/replica.rs
+@@ -0,0 +1,67 @@
++//! A read replica: the log prefix it has applied, the state that prefix produces, and how far
++//! behind the primary it is.
++//!
++//! `repl/1.2-log-shipping` is where the log stops being only the primary's business. A replica
++//! holds an applied LSN and the state that prefix produces; shipping is the replica applying
++//! the next records in order. Applying the same target twice changes nothing, applying past the
++//! log's end stops at the last record, and `lag` is one subtraction. A replica can also start
++//! from a base backup (`restore`), which later lets a stale primary rejoin without replaying
++//! history the primary no longer keeps.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::{State, Wal};
++
++/// A read replica: the LSN it has applied and the state that prefix produces.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Replica;
++
++impl Replica {
++    /// An empty replica that has applied nothing.
++    #[must_use]
++    pub fn new() -> Self {
++        Self
++    }
++
++    /// A replica restored from a snapshot at `lsn`, holding `state` as its starting point.
++    #[must_use]
++    pub fn restore(lsn: u64, state: State) -> Self {
++        let _ = (lsn, state);
++        todo!("keep the snapshot's LSN and state as the replica's starting point")
++    }
++
++    /// The last LSN this replica has applied.
++    #[must_use]
++    pub fn lsn(&self) -> u64 {
++        todo!("the applied LSN")
++    }
++
++    /// The state produced by the applied prefix.
++    #[must_use]
++    pub fn state(&self) -> &State {
++        todo!("the replica's state")
++    }
++
++    /// The value stored under `key`, if any.
++    #[must_use]
++    pub fn get(&self, key: &str) -> Option<&str> {
++        let _ = key;
++        todo!("the value in the replica's state")
++    }
++
++    /// Apply every record with `self.lsn() < lsn <= up_to`, clamped to the log's last LSN;
++    /// answer the new applied LSN. A target at or below the current LSN is a no-op.
++    pub fn apply_through(&mut self, wal: &Wal, up_to: u64) -> u64 {
++        let _ = (wal, up_to);
++        todo!("apply the next records up to the target, in order")
++    }
++
++    /// How many records the replica is behind the primary's log.
++    #[must_use]
++    pub fn lag(&self, primary: &Wal) -> u64 {
++        let _ = primary;
++        todo!("the gap between the primary's last LSN and this replica's LSN")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -16,6 +16,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod replica;
+ // kiln:scaffold:end
+ 
+ /// One write in the log.

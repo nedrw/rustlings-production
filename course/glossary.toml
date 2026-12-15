@@ -523,3 +523,16 @@ note = "time to live; the code and the tests keep `ttl`"
 [terms."thundering herd"]
 zh-Hans = "惊群"
 note = "many askers filling one expired key at once"
+
+[terms."failover"]
+zh-Hans = "故障转移"
+zh-Hans-also = ["故障切换"]
+note = "moving service to another node when the primary fails; 故障转移 is the default, 故障切换 appears in earlier tracks"
+
+[terms."write-ahead log"]
+zh-Hans = "预写日志"
+note = "the ordered log a database writes before applying a change"
+
+[terms."read-your-writes"]
+zh-Hans = "读己之写"
+note = "a read on a replica must observe a client's own acknowledged write"
