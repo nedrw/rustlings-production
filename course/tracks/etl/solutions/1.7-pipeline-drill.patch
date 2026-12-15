@@ -1,0 +1,96 @@
+--- a/src/drill.rs
++++ b/src/drill.rs
+@@ -13,12 +13,13 @@
+ //! The design page `docs/pipeline.md` states the four decisions; the runbook
+ //! `docs/runbook.md` is the checklist an on-call follows during a real recovery or backfill.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use crate::backfill;
++use crate::checkpoint::Checkpoint;
++use crate::load::Sink;
++use crate::transform::{Event, clean};
++use crate::watermark::aggregate;
++use crate::{Input, read_page};
+ 
+-use crate::Input;
+-
+ /// What the drill observed.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub struct Report {
+@@ -51,12 +52,69 @@
+     window_size: u64,
+     allowed_lateness: u64,
+ ) -> Report {
+-    let _ = (
++    let page_size = page_size.max(1);
++    let mut cursor = 0u64;
++    let mut events: Vec<Event> = Vec::new();
++    let mut sink = Sink::new();
++    let mut checkpoint = Checkpoint::new();
++    let mut pages = 0usize;
++    let mut resumed = false;
++    let mut resumed_rows = 0usize;
++    let mut outcome = aggregate(&events, window_size, allowed_lateness);
++
++    loop {
++        let (page, next) = read_page(records, cursor, page_size);
++        if page.is_empty() {
++            break;
++        }
++        let cleaned = clean(&page);
++        events.extend(cleaned.events);
++        outcome = aggregate(&events, window_size, allowed_lateness);
++        sink.load(&outcome.windows);
++        cursor = next;
++        checkpoint = Checkpoint::save(cursor, &sink);
++        pages += 1;
++        if crash_after_pages > 0 && pages == crash_after_pages && !resumed {
++            let mut restored = Sink::new();
++            let restored_offset = checkpoint.resume(&mut restored);
++            resumed_rows = restored.len();
++            sink = restored;
++            cursor = restored_offset;
++            resumed = true;
++            let prefix: Vec<Input> = records
++                .iter()
++                .filter(|record| record.offset <= restored_offset)
++                .cloned()
++                .collect();
++            events = clean(&prefix).events;
++        }
++    }
++
++    let late = outcome.late;
++    let rows = sink.len();
++    let checkpoint_offset = checkpoint.offset;
++    let from = records.first().map_or(0, |record| record.offset);
++    let to = records.last().map_or(0, |record| record.offset);
++    let mut live = Sink::new();
++    let (backfill_rows, swapped) = match backfill::run(
++        &mut live,
+         records,
+-        page_size,
+-        crash_after_pages,
++        from,
++        to,
+         window_size,
+         allowed_lateness,
+-    );
+-    todo!("page, clean, aggregate, load, checkpoint, crash and resume, then backfill and swap")
++        rows,
++    ) {
++        Ok(report) => (report.rows, true),
++        Err(_) => (live.len(), false),
++    };
++    Report {
++        late,
++        rows,
++        checkpoint_offset,
++        resumed,
++        resumed_rows,
++        backfill_rows,
++        swapped,
++    }
+ }

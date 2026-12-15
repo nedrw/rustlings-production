@@ -4,8 +4,8 @@
 # value is the step that establishes that depth: "<track>/<phase>.<index>". A missing depth
 # means the course does not teach it at that depth; leaving it out is honest, not an omission.
 #
-# Transcribed from `docs/curriculum.md` §3: 152 capabilities, 191 (capability, depth) slots,
-# covering all 173 authored steps. `kiln lint-caps` cross-checks this file against the authored
+# Transcribed from `docs/curriculum.md` §3: 160 capabilities, 199 (capability, depth) slots,
+# covering all 180 authored steps. `kiln lint-caps` cross-checks this file against the authored
 # `tracks/*/track.toml` files (rule R0) and enforces R1-R6 on top of it.
 #
 # One slot = the step where that depth is *first established*. A step that re-establishes a
@@ -522,3 +522,29 @@ design = "repl/1.7"
 
 [capability."replication/failover-drill"]
 operate = "repl/1.7"
+
+# T13 `etl` (docs/curriculum.md §18): extraction cursors, a cleaning transform with dead letters,
+# event-time watermarks, an idempotent sink, checkpoints, backfill, and the pipeline drill.
+[capability."etl/extract"]
+apply = "etl/1.1"
+
+[capability."etl/transform"]
+apply = "etl/1.2"
+
+[capability."etl/watermark"]
+apply = "etl/1.3"
+
+[capability."etl/idempotent-load"]
+apply = "etl/1.4"
+
+[capability."etl/checkpoint"]
+apply = "etl/1.5"
+
+[capability."etl/backfill"]
+apply = "etl/1.6"
+
+[capability."etl/pipeline"]
+design = "etl/1.7"
+
+[capability."etl/drill"]
+operate = "etl/1.7"

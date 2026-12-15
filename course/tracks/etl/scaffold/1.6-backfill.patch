@@ -1,0 +1,74 @@
+--- /dev/null
++++ b/src/backfill.rs
+@@ -0,0 +1,61 @@
++//! Backfill: rebuild the table into a shadow sink and swap it in only after validation passes.
++//!
++//! `etl/1.6-backfill` is the safe way to reprocess history. It selects the records whose source
++//! offset is in `from..=to`, cleans them, aggregates the same tumbling windows as the live
++//! pipeline, and loads them into a fresh shadow [`Sink`]. The shadow replaces `live` only when
++//! its row count equals `expected_rows`; otherwise `run` answers
++//! [`BackfillError::ValidationFailed`] and `live` is left exactly as it was. Running the same
++//! backfill again is idempotent: the same range produces the same shadow and the same swap.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::Input;
++use crate::load::Sink;
++
++/// What a successful backfill produced.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Report {
++    /// How many rows the shadow table held (and the live table now holds).
++    pub rows: usize,
++}
++
++/// Why a backfill did not swap.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum BackfillError {
++    /// The shadow's row count did not match the expected count; `live` was untouched.
++    ValidationFailed {
++        /// The row count the caller expected.
++        expected: usize,
++        /// The row count the shadow produced.
++        actual: usize,
++    },
++}
++
++/// Backfill `live` from the records with `from <= offset <= to`.
++///
++/// # Errors
++///
++/// [`BackfillError::ValidationFailed`] when the rebuilt row count differs from `expected_rows`;
++/// `live` is not changed in that case.
++pub fn run(
++    live: &mut Sink,
++    records: &[Input],
++    from: u64,
++    to: u64,
++    window_size: u64,
++    allowed_lateness: u64,
++    expected_rows: usize,
++) -> Result<Report, BackfillError> {
++    let _ = (
++        live,
++        records,
++        from,
++        to,
++        window_size,
++        allowed_lateness,
++        expected_rows,
++    );
++    todo!("clean and aggregate the range into a shadow sink, validate its row count, then swap")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -13,6 +13,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod backfill;
+ pub mod checkpoint;
+ pub mod load;
+ pub mod transform;

@@ -1,0 +1,33 @@
+--- a/src/checkpoint.rs
++++ b/src/checkpoint.rs
+@@ -7,10 +7,6 @@
+ //! that was in flight changes nothing. A checkpoint saved before the load would forget the rows;
+ //! saving after it is the order this step pins down.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::load::Sink;
+ 
+ /// A durable pair: the source offset processed and the sink state at that offset.
+@@ -32,13 +28,15 @@
+     /// Save `offset` together with a copy of `sink`.
+     #[must_use]
+     pub fn save(offset: u64, sink: &Sink) -> Self {
+-        let _ = (offset, sink);
+-        todo!("clone the sink state and pair it with the offset")
++        Self {
++            offset,
++            sink: sink.clone(),
++        }
+     }
+ 
+     /// Replace `sink` with this checkpoint's state and answer the offset to resume after.
+     pub fn resume(&self, sink: &mut Sink) -> u64 {
+-        let _ = sink;
+-        todo!("restore the sink from the checkpoint and return the offset")
++        *sink = self.sink.clone();
++        self.offset
+     }
+ }

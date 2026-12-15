@@ -1,0 +1,56 @@
+--- /dev/null
++++ b/src/watermark.rs
+@@ -0,0 +1,43 @@
++//! Event-time windows, a watermark, and the records that arrive too late.
++//!
++//! `etl/1.3-watermark` separates the event time from arrival order. Events are summed into
++//! tumbling windows of `window_size` units: a record's window starts at
++//! `event_time - event_time % window_size`. The watermark is the highest event time seen so far
++//! minus `allowed_lateness`; a record whose event time is below the watermark is late — counted
++//! in `late` and left out of the windows. A record exactly on the watermark is still on time.
++//! Windows are answered sorted by key, then by window start, so the output is deterministic.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::transform::Event;
++
++/// One tumbling window's aggregate.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Window {
++    /// The key the window belongs to.
++    pub key: String,
++    /// The window's first event-time unit (`event_time - event_time % window_size`).
++    pub start: u64,
++    /// The sum of the values of the events in the window.
++    pub total: i64,
++}
++
++/// What one aggregation pass produced.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Outcome {
++    /// The windows, sorted by key then start.
++    pub windows: Vec<Window>,
++    /// How many events arrived below the watermark and were left out.
++    pub late: u64,
++    /// The final watermark (`max event time - allowed_lateness`, saturating at zero).
++    pub watermark: u64,
++}
++
++/// Sum `events` into tumbling windows of `window_size`, counting events below the watermark.
++#[must_use]
++pub fn aggregate(events: &[Event], window_size: u64, allowed_lateness: u64) -> Outcome {
++    let _ = (events, window_size, allowed_lateness);
++    todo!("window events by key and event time, tracking the watermark and counting late ones")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,6 +14,7 @@
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod transform;
++pub mod watermark;
+ // kiln:scaffold:end
+ 
+ /// One input record from a source: where it sits, when it happened, its key and its value.

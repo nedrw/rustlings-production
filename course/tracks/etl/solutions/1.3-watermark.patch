@@ -1,0 +1,43 @@
+--- a/src/watermark.rs
++++ b/src/watermark.rs
+@@ -7,9 +7,7 @@
+ //! in `late` and left out of the windows. A record exactly on the watermark is still on time.
+ //! Windows are answered sorted by key, then by window start, so the output is deterministic.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use std::collections::BTreeMap;
+ 
+ use crate::transform::Event;
+ 
+@@ -38,6 +36,27 @@
+ /// Sum `events` into tumbling windows of `window_size`, counting events below the watermark.
+ #[must_use]
+ pub fn aggregate(events: &[Event], window_size: u64, allowed_lateness: u64) -> Outcome {
+-    let _ = (events, window_size, allowed_lateness);
+-    todo!("window events by key and event time, tracking the watermark and counting late ones")
++    let size = window_size.max(1);
++    let mut max_event_time = 0u64;
++    let mut late = 0u64;
++    let mut totals: BTreeMap<(String, u64), i64> = BTreeMap::new();
++    for event in events {
++        max_event_time = max_event_time.max(event.event_time);
++        let watermark = max_event_time.saturating_sub(allowed_lateness);
++        if event.event_time < watermark {
++            late += 1;
++            continue;
++        }
++        let start = event.event_time - (event.event_time % size);
++        *totals.entry((event.key.clone(), start)).or_insert(0) += event.value;
++    }
++    let windows = totals
++        .into_iter()
++        .map(|((key, start), total)| Window { key, start, total })
++        .collect();
++    Outcome {
++        windows,
++        late,
++        watermark: max_event_time.saturating_sub(allowed_lateness),
++    }
+ }

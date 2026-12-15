@@ -1,0 +1,72 @@
+--- /dev/null
++++ b/src/load.rs
+@@ -0,0 +1,59 @@
++//! Idempotent load: the sink is keyed by `(key, window start)` and loading is an upsert.
++//!
++//! `etl/1.4-idempotent-load` makes retries safe. A sink table stores one value per
++//! `(key, window start)` pair from [`crate::watermark::Window`]. Loading a window inserts it when
++//! the row is new, updates it when the value changed, and does nothing when the same value is
++//! loaded again — so replaying a batch or retrying a failed load leaves the table identical and
++//! reports zero inserts and zero updates.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++use crate::watermark::Window;
++
++/// What one load call changed.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct LoadReport {
++    /// Rows that did not exist before.
++    pub inserted: usize,
++    /// Rows whose stored value changed.
++    pub updated: usize,
++}
++
++/// A sink table keyed by `(key, window start)`.
++#[derive(Debug, Clone, Default, PartialEq, Eq)]
++pub struct Sink;
++
++impl Sink {
++    /// An empty sink.
++    #[must_use]
++    pub fn new() -> Self {
++        Self
++    }
++
++    /// How many rows the sink holds.
++    #[must_use]
++    pub fn len(&self) -> usize {
++        todo!("count the rows")
++    }
++
++    /// `true` when the sink holds no row.
++    #[must_use]
++    pub fn is_empty(&self) -> bool {
++        todo!("no rows")
++    }
++
++    /// The value stored for `(key, start)`.
++    #[must_use]
++    pub fn get(&self, key: &str, start: u64) -> Option<i64> {
++        let _ = (key, start);
++        todo!("the row's value")
++    }
++
++    /// Upsert every window in order; answer the inserts and value changes.
++    pub fn load(&mut self, windows: &[Window]) -> LoadReport {
++        let _ = windows;
++        todo!("insert new rows, update changed values, ignore identical replays")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -13,6 +13,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod load;
+ pub mod transform;
+ pub mod watermark;
+ // kiln:scaffold:end

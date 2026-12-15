@@ -1,0 +1,32 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -32,13 +32,25 @@
+ /// new cursor (the last record's offset, or `cursor` when the page is empty or `limit` is zero).
+ #[must_use]
+ pub fn read_page(records: &[Input], cursor: u64, limit: usize) -> (Vec<Input>, u64) {
+-    let _ = (records, cursor, limit);
+-    todo!("take the next page after the cursor and advance it")
++    if limit == 0 {
++        return (Vec::new(), cursor);
++    }
++    let page: Vec<Input> = records
++        .iter()
++        .filter(|record| record.offset > cursor)
++        .take(limit)
++        .cloned()
++        .collect();
++    let new_cursor = page.last().map_or(cursor, |record| record.offset);
++    (page, new_cursor)
+ }
+ 
+ /// Every record with `offset > after`, in source order.
+ #[must_use]
+ pub fn batch(records: &[Input], after: u64) -> Vec<Input> {
+-    let _ = (records, after);
+-    todo!("all records after the given offset")
++    records
++        .iter()
++        .filter(|record| record.offset > after)
++        .cloned()
++        .collect()
+ }

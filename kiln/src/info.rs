@@ -879,7 +879,7 @@ mod tests {
         let course = Course::load(root).unwrap();
 
         assert_eq!(course.manifest().default_track, "mailer");
-        assert_eq!(course.tracks().len(), 12, "T1-T12 have metadata");
+        assert_eq!(course.tracks().len(), 13, "T1-T13 have metadata");
 
         let relay = course.track("relay").unwrap();
         assert_eq!(relay.step.len(), 24);
@@ -918,10 +918,14 @@ mod tests {
         assert_eq!(repl.step.len(), 7);
         assert_eq!(repl.project, "app/repl");
 
-        // Counts of curriculum.md §3: 152 capabilities, 191 slots, 173 steps pinned.
-        assert_eq!(course.ledger().capability_count(), 152);
-        assert_eq!(course.ledger().slot_count(), 191);
-        assert_eq!(course.ledger().positions().len(), 173);
+        let etl = course.track("etl").unwrap();
+        assert_eq!(etl.step.len(), 7);
+        assert_eq!(etl.project, "app/etl");
+
+        // Counts of curriculum.md §3: 160 capabilities, 199 slots, 180 steps pinned.
+        assert_eq!(course.ledger().capability_count(), 160);
+        assert_eq!(course.ledger().slot_count(), 199);
+        assert_eq!(course.ledger().positions().len(), 180);
 
         // A step reference resolves by number, by id, and with the track prefix.
         for reference in ["1.14", "1.14-worker", "mailer/1.14", "mailer/1.14-worker"] {

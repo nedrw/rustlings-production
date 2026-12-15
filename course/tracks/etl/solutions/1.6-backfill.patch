@@ -1,0 +1,50 @@
+--- a/src/backfill.rs
++++ b/src/backfill.rs
+@@ -7,12 +7,10 @@
+ //! [`BackfillError::ValidationFailed`] and `live` is left exactly as it was. Running the same
+ //! backfill again is idempotent: the same range produces the same shadow and the same swap.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::Input;
+ use crate::load::Sink;
++use crate::transform::clean;
++use crate::watermark::aggregate;
+ 
+ /// What a successful backfill produced.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -48,14 +46,22 @@
+     allowed_lateness: u64,
+     expected_rows: usize,
+ ) -> Result<Report, BackfillError> {
+-    let _ = (
+-        live,
+-        records,
+-        from,
+-        to,
+-        window_size,
+-        allowed_lateness,
+-        expected_rows,
+-    );
+-    todo!("clean and aggregate the range into a shadow sink, validate its row count, then swap")
++    let range: Vec<Input> = records
++        .iter()
++        .filter(|record| record.offset >= from && record.offset <= to)
++        .cloned()
++        .collect();
++    let cleaned = clean(&range);
++    let outcome = aggregate(&cleaned.events, window_size, allowed_lateness);
++    let actual = outcome.windows.len();
++    if actual != expected_rows {
++        return Err(BackfillError::ValidationFailed {
++            expected: expected_rows,
++            actual,
++        });
++    }
++    let mut shadow = Sink::new();
++    shadow.load(&outcome.windows);
++    *live = shadow;
++    Ok(Report { rows: actual })
+ }

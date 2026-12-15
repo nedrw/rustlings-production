@@ -1,0 +1,43 @@
+--- a/src/transform.rs
++++ b/src/transform.rs
+@@ -6,10 +6,6 @@
+ //! dead-letter list with its source offset and a reason. A clean record's key is trimmed and
+ //! lowercased; its offset, event time and value are kept as they were.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
+-
+ use crate::Input;
+ 
+ /// A clean event: the record after the transform.
+@@ -46,6 +42,27 @@
+ /// Clean `records`: normalize keys, dead-letter empty keys and negative values.
+ #[must_use]
+ pub fn clean(records: &[Input]) -> Clean {
+-    let _ = records;
+-    todo!("trim and lowercase keys; reject empty keys and negative values with a reason")
++    let mut clean = Clean::default();
++    for record in records {
++        let key = record.key.trim().to_ascii_lowercase();
++        if key.is_empty() {
++            clean.rejected.push(Rejected {
++                offset: record.offset,
++                reason: "empty key".to_owned(),
++            });
++        } else if record.value < 0 {
++            clean.rejected.push(Rejected {
++                offset: record.offset,
++                reason: "negative value".to_owned(),
++            });
++        } else {
++            clean.events.push(Event {
++                offset: record.offset,
++                event_time: record.event_time,
++                key,
++                value: record.value,
++            });
++        }
++    }
++    clean
+ }

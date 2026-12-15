@@ -1,0 +1,74 @@
+--- a/src/load.rs
++++ b/src/load.rs
+@@ -6,9 +6,7 @@
+ //! loaded again — so replaying a batch or retrying a failed load leaves the table identical and
+ //! reports zero inserts and zero updates.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use std::collections::BTreeMap;
+ 
+ use crate::watermark::Window;
+ 
+@@ -23,37 +21,52 @@
+ 
+ /// A sink table keyed by `(key, window start)`.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+-pub struct Sink;
++pub struct Sink {
++    rows: BTreeMap<(String, u64), i64>,
++}
+ 
+ impl Sink {
+     /// An empty sink.
+     #[must_use]
+     pub fn new() -> Self {
+-        Self
++        Self::default()
+     }
+ 
+     /// How many rows the sink holds.
+     #[must_use]
+     pub fn len(&self) -> usize {
+-        todo!("count the rows")
++        self.rows.len()
+     }
+ 
+     /// `true` when the sink holds no row.
+     #[must_use]
+     pub fn is_empty(&self) -> bool {
+-        todo!("no rows")
++        self.rows.is_empty()
+     }
+ 
+     /// The value stored for `(key, start)`.
+     #[must_use]
+     pub fn get(&self, key: &str, start: u64) -> Option<i64> {
+-        let _ = (key, start);
+-        todo!("the row's value")
++        self.rows.get(&(key.to_owned(), start)).copied()
+     }
+ 
+     /// Upsert every window in order; answer the inserts and value changes.
+     pub fn load(&mut self, windows: &[Window]) -> LoadReport {
+-        let _ = windows;
+-        todo!("insert new rows, update changed values, ignore identical replays")
++        let mut report = LoadReport::default();
++        for window in windows {
++            let row = (window.key.clone(), window.start);
++            match self.rows.get(&row) {
++                Some(existing) if *existing == window.total => {}
++                Some(_) => {
++                    self.rows.insert(row, window.total);
++                    report.updated += 1;
++                }
++                None => {
++                    self.rows.insert(row, window.total);
++                    report.inserted += 1;
++                }
++            }
++        }
++        report
+     }
+ }

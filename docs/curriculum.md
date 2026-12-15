@@ -297,6 +297,19 @@ requires = ["async/graceful-shutdown@apply", "db/atomic-claim@apply"]
 | `replication/failover` | — | — | T12·1.7 | — |
 | `replication/failover-drill` | — | — | — | T12·1.7 |
 
+### 3.16 批处理与流式 ETL
+
+| 能力 | aware | apply | design | operate |
+| --- | --- | --- | --- | --- |
+| `etl/extract` | — | T13·1.1 | — | — |
+| `etl/transform` | — | T13·1.2 | — | — |
+| `etl/watermark` | — | T13·1.3 | — | — |
+| `etl/idempotent-load` | — | T13·1.4 | — | — |
+| `etl/checkpoint` | — | T13·1.5 | — | — |
+| `etl/backfill` | — | T13·1.6 | — | — |
+| `etl/pipeline` | — | — | T13·1.7 | — |
+| `etl/drill` | — | — | — | T13·1.7 |
+
 **这张表就是「不重复」的证明**：一个能力在四个深度上各只出现一次，跨 track 只是换项目、换难度、换失败模式。
 
 ## 4. 去重实例：同一能力的四次出现
@@ -359,6 +372,7 @@ flowchart TD
     T9 --> T10["T10 sqlidx 小型 SQL 引擎（6 步，中高）"]
     T10 --> T11["T11 search 倒排索引搜索引擎（8 步，中高）"]
     T11 --> T12["T12 repl 主从复制与故障转移（7 步，中高）"]
+    T12 --> T13["T13 etl 批处理与流式 ETL（7 步，中高）"]
     P["probe + drill 库（间隔重复）"] -.-> T1
     P -.-> T3
     P -.-> T4
@@ -381,6 +395,7 @@ probe/drill 与 track 解耦：任何深度都可以被抽查。
 | T10 `sqlidx` | T1 的 SQL 读写 | 堆页、B-tree 索引、统计信息、代价模型、计划与 EXPLAIN、索引维护 | 6 teach |
 | T11 `search` | T1 的文本与集合习惯 | 分词、倒排索引、查询语言、BM25、增量段、段合并、分片、相关性评测 | 8 teach |
 | T12 `repl` | T7 的日志与偏移习惯 | WAL 重放、副本应用与 lag、同步/异步确认、read-your-writes、提升与栅栏、重新同步、故障转移演练 | 7 teach |
+| T13 `etl` | T1 的读写与 T4 的批流直觉 | 源偏移分页、清洗与死信、事件时间水位线、幂等装载、检查点、回填、流水线演练 | 7 teach |
 
 ## 6. T1 `mailer`：邮件订阅微服务（22 步，**已交付**）
 
@@ -698,16 +713,32 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 1.6 | 旧主回来：落后就追，分叉就重置 | `replication/resync@apply` | 保留期内追日志；低于保留期从快照恢复；超前判分叉、不改动 |
 | 1.7 | 故障转移演练与设计：RPO 是同步策略的账单 | `replication/failover@design`、`replication/failover-drill@operate` | 演练：提升、拒旧纪元写、分叉重置并追平；设计页与 runbook 页 |
 
-## 18. probe 与 drill 库
+## 18. T13 `etl`：批处理与流式 ETL（7 步，已交付）
+
+题材：把有限批次与无限流都看成带偏移的输入记录，经清洗（坏行进死信）、按事件时间分窗并按水位线与
+允许迟到聚合、以幂等 upsert 装载进汇表、用（源偏移，汇表状态）检查点跨崩溃续跑，最后用影子表回填
+并校验行数后才切换。没有时钟、没有 IO：偏移与时点是整数，行数与迟到按记录计，每个窗口都能手算。
+
+| # | 步骤 | teaches | 过关条件（要点） |
+| --- | --- | --- | --- |
+| 1.1 | 抽取是游标：分页读偏移、批读与游标停住 | `etl/extract@apply` | 游标严格在偏移之后；limit 为 0 不前进；到尾游标不动 |
+| 1.2 | 清洗是纯函数，坏行进死信 | `etl/transform@apply` | key 去空白转小写；空 key 与负值进 rejected 带偏移与原因 |
+| 1.3 | 水位线把准时与迟到分开 | `etl/watermark@apply` | 窗口按 event_time/size；wm = max−lateness；等于水位线算准时；迟到计数 |
+| 1.4 | 装载以行键为身份，重放不重复 | `etl/idempotent-load@apply` | upsert (key,start)；重放 0 插入 0 更新；值变更新 1 |
+| 1.5 | 检查点是（源偏移，汇表状态） | `etl/checkpoint@apply` | 保存是快照克隆；恢复替换汇表并返回偏移；崩溃重放不重复 |
+| 1.6 | 回填写影子表，校验通过才切换 | `etl/backfill@apply` | 范围含端点；行数不符保留 live；重跑幂等 |
+| 1.7 | 流水线设计与演练：崩溃续跑、回填切换 | `etl/pipeline@design`、`etl/drill@operate` | 演练：分页、崩溃恢复、迟到计数、回填切换；设计页与 runbook 页 |
+
+## 19. probe 与 drill 库
 
 - **probe**（3–10 分钟）：每个 (能力, 深度) 格位一个抽查题，用于 `kiln review --due` 的间隔重复，也用于 `kiln plan --fast` 的免修证明。
-  台账现在有 152 个能力、191 个格位，其中 117 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
-  （现有 145 道，T1–T12 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
+  台账现在有 160 个能力、199 个格位，其中 123 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
+  （现有 151 道，T1–T13 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
   `design`/`operate` 格位只在有值得重写的判断时出题，`kiln probe --check` 的覆盖率只强制 `apply`。
 - **drill**：纯机制训练（取消安全、`Pin`、`Buf`/`Bytes`、`dyn` 兼容性、迭代器适配器），按需插在 track 里；
   每个 drill 独立、可在 15 分钟内完成，不进任何项目。
 
-## 19. 课程如何组装（给未来的作者/翻译者）
+## 20. 课程如何组装（给未来的作者/翻译者）
 
 1. 新 track 的起点是**能力缺口**：先看台账缺什么深度，再设计项目，而不是先想项目
    （T1 是已交付的参考实现：[t1-mailer.md](t1-mailer.md) §5 列了可以照抄的模式）。

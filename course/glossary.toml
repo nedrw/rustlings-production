@@ -536,3 +536,15 @@ note = "the ordered log a database writes before applying a change"
 [terms."read-your-writes"]
 zh-Hans = "读己之写"
 note = "a read on a replica must observe a client's own acknowledged write"
+
+[terms."watermark"]
+zh-Hans = "水位线"
+note = "the event-time frontier: max event time seen minus allowed lateness"
+
+[terms."backfill"]
+zh-Hans = "回填"
+note = "reprocess historical data into a shadow table before swapping it in"
+
+[terms."checkpoint"]
+zh-Hans = "检查点"
+note = "the saved pair of source offset and sink state"

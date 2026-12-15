@@ -1,0 +1,219 @@
+# T13 `etl` — batch and stream pipelines with watermarks and backfill (7 steps), see
+# `docs/curriculum.md` §18.
+#
+# Conventions: see the header of `mailer/track.toml`; they are the same for every track.
+#
+# The project is a library with a thin binary. Nothing reads a clock or does IO: offsets and
+# event times are integers, and every window and row count can be done by hand.
+
+format_version = 1
+id = "etl"
+index = 13
+title = "Etl — batch and stream pipelines with watermarks and backfill"
+
+# The learner's workspace for this track. Each track is its own cargo workspace (plan §3 D6).
+project = "app/etl"
+
+# Exit capabilities (curriculum.md §5): whatever else happens, these are established here.
+exit = [
+    "etl/extract@apply",
+    "etl/watermark@apply",
+    "etl/idempotent-load@apply",
+    "etl/checkpoint@apply",
+]
+
+# The track name in other languages; the source title above stays the fallback.
+[localized_titles]
+zh-Hans = "Etl —— 带水位线与回填的批流流水线"
+
+
+
+[[step]]
+id = "1.1-extract"
+title = "Extraction is a cursor, and a page never repeats an offset"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.1-extract.md"
+time_hint = "60m"
+concepts = ["source offset", "cursor", "paged extract"]
+teaches = ["etl/extract@apply"]
+requires = []
+run = { cmd = "cargo test -p etl --test spec_extract" }
+spec = ["spec/1.1/extract.rs"]
+scaffold = "skeleton"
+solution = "solutions/1.1-extract.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+]
+
+
+
+[[step]]
+id = "1.2-transform"
+title = "The transform is pure, and a bad row goes to the dead letters"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.2-transform.md"
+time_hint = "70m"
+concepts = ["clean transform", "dead letter", "key normalization"]
+teaches = ["etl/transform@apply"]
+requires = ["etl/extract@apply"]
+run = { cmd = "cargo test -p etl --test spec_transform" }
+spec = ["spec/1.2/transform.rs"]
+scaffold = "scaffold/1.2-transform.patch"
+solution = "solutions/1.2-transform.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.3-watermark"
+title = "A watermark separates on-time events from late ones"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.3-watermark.md"
+time_hint = "80m"
+concepts = ["watermark", "event time", "allowed lateness"]
+teaches = ["etl/watermark@apply"]
+requires = ["etl/transform@apply"]
+run = { cmd = "cargo test -p etl --test spec_watermark" }
+spec = ["spec/1.3/watermark.rs"]
+scaffold = "scaffold/1.3-watermark.patch"
+solution = "solutions/1.3-watermark.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.4-idempotent-load"
+title = "A load is idempotent when the row key is the record's identity"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.4-idempotent-load.md"
+time_hint = "70m"
+concepts = ["idempotent load", "upsert", "row key"]
+teaches = ["etl/idempotent-load@apply"]
+requires = ["etl/watermark@apply"]
+run = { cmd = "cargo test -p etl --test spec_idempotent_load" }
+spec = ["spec/1.4/idempotent_load.rs"]
+scaffold = "scaffold/1.4-idempotent-load.patch"
+solution = "solutions/1.4-idempotent-load.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.5-checkpoint"
+title = "A checkpoint is the source offset and the sink state, saved together"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.5-checkpoint.md"
+time_hint = "75m"
+concepts = ["checkpoint", "resume", "at-least-once replay"]
+teaches = ["etl/checkpoint@apply"]
+requires = ["etl/idempotent-load@apply"]
+run = { cmd = "cargo test -p etl --test spec_checkpoint" }
+spec = ["spec/1.5/checkpoint.rs"]
+scaffold = "scaffold/1.5-checkpoint.patch"
+solution = "solutions/1.5-checkpoint.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.6-backfill"
+title = "A backfill builds a shadow table and swaps only after validation"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.6-backfill.md"
+time_hint = "70m"
+concepts = ["backfill", "shadow table", "validation"]
+teaches = ["etl/backfill@apply"]
+requires = ["etl/transform@apply", "etl/watermark@apply", "etl/idempotent-load@apply"]
+run = { cmd = "cargo test -p etl --test spec_backfill" }
+spec = ["spec/1.6/backfill.rs"]
+scaffold = "scaffold/1.6-backfill.patch"
+solution = "solutions/1.6-backfill.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.7-pipeline-drill"
+title = "The pipeline drill: page, checkpoint, resume, and backfill"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/etl/1.7-pipeline-drill.md"
+time_hint = "90m"
+concepts = ["pipeline drill", "crash recovery", "runbook"]
+teaches = ["etl/pipeline@design", "etl/drill@operate"]
+requires = ["etl/extract@apply", "etl/transform@apply", "etl/watermark@apply", "etl/idempotent-load@apply", "etl/checkpoint@apply", "etl/backfill@apply"]
+run = { cmd = "cargo test -p etl --test spec_pipeline_drill" }
+spec = ["spec/1.7/pipeline_drill.rs"]
+scaffold = "scaffold/1.7-pipeline-drill.patch"
+solution = "solutions/1.7-pipeline-drill.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
