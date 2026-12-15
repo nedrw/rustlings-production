@@ -22,9 +22,34 @@
 //! later refreshes; new documents keep appearing after a delete; and re-adding a deleted id
 //! revives it.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The terms of `text`: lowercase ASCII alphanumeric runs, in order (repeats kept).
+#[must_use]
+pub fn terms(text: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    let mut current = String::new();
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() {
+            current.push(character.to_ascii_lowercase());
+        } else if !current.is_empty() {
+            terms.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        terms.push(current);
+    }
+    terms
+}
+
 /// What a reader sees: the state as of the last refresh.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Snapshot;
+pub struct Snapshot {
+    postings: BTreeMap<String, Vec<u64>>,
+    docs: BTreeSet<u64>,
+    deleted: BTreeSet<u64>,
+}
 
 impl Snapshot {
     /// The live document ids whose posting list contains `term`, ascending.
@@ -42,14 +67,21 @@ impl Snapshot {
 }
 
 /// The writer: staged adds and deletes become visible on [`Indexer::refresh`].
+#[allow(dead_code)]
 #[derive(Debug, Default)]
-pub struct Indexer;
+pub struct Indexer {
+    postings: BTreeMap<String, Vec<u64>>,
+    docs: BTreeSet<u64>,
+    deleted: BTreeSet<u64>,
+    staged_adds: Vec<(u64, String)>,
+    staged_deletes: BTreeSet<u64>,
+}
 
 impl Indexer {
     /// A writer with nothing committed and nothing staged.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
     /// Stage a document; it is invisible until the next `refresh`.

@@ -27,7 +27,7 @@
  }
  
  /// A set of shards, each an [`Index`].
- #[derive(Debug, Clone, Default)]
+ #[derive(Debug, Clone)]
 -pub struct Sharded;
 +pub struct Sharded {
 +    shards: Vec<Index>,

@@ -66,14 +66,18 @@ pub fn replay_through(records: &[Record], up_to: u64) -> BTreeMap<String, String
 }
 
 /// A read replica: the LSN it has applied and the state that prefix produces.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Replica;
+pub struct Replica {
+    lsn: u64,
+    state: BTreeMap<String, String>,
+}
 
 impl Replica {
     /// An empty replica that has applied nothing.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
     /// A replica at `lsn` holding `state`.

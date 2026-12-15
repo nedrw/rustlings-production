@@ -215,4 +215,5 @@ gates = [
     "docs:public",
     "exit-code",
     "unsafe-budget@0",
+    "links",
 ]

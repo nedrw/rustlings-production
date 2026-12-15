@@ -67,6 +67,7 @@ fn explain_names_the_plan_and_its_estimate() {
     assert!(scan.contains("estimated rows=2"), "{scan}");
 }
 
+// Pins given code: the scaffold ships `docs/planner.md`; the step is `Planner`, which the other tests fail on.
 #[test]
 fn the_design_page_names_the_plan_and_its_limits() {
     let text = std::fs::read_to_string("docs/planner.md")

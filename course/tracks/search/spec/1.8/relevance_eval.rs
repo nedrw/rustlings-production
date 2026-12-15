@@ -50,7 +50,12 @@ fn a_report_combines_the_three_metrics() {
     let report = evaluate(&[1, 3, 4, 2], &grades, 2);
     assert!((report.precision - 0.5).abs() < f64::EPSILON);
     assert!((report.mrr - 1.0).abs() < f64::EPSILON);
-    assert!(report.ndcg > 0.0 && report.ndcg <= 1.0);
+    let expected_ndcg = 3.0 / (3.0 + 2.0 / 3.0_f64.log2());
+    assert!(
+        (report.ndcg - expected_ndcg).abs() < 1e-12,
+        "{}",
+        report.ndcg
+    );
 }
 
 #[test]

@@ -66,6 +66,7 @@ pub fn replay_through(records: &[Record], up_to: u64) -> BTreeMap<String, String
 }
 
 /// A read replica: the LSN it has applied and the state that prefix produces.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Replica {
     lsn: u64,

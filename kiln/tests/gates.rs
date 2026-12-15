@@ -462,7 +462,20 @@ fn the_deny_gate_runs_the_policy_file_and_stays_advisory() {
         "a should gate never breaks a step"
     );
 
-    scratch.write("app/mailer/deny.toml", "[licenses]\nallow = [\"MIT\"]\n");
+    let name = crate_name(&scratch, "mailer");
+    scratch.write(
+        "app/mailer/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+             license = \"MIT\"\npublish = false\n\n[dependencies]\n"
+        ),
+    );
+    scratch.write(
+        "app/mailer/deny.toml",
+        "[licenses]\nversion = 2\nallow = [\"MIT\"]\nprivate = { ignore = true }\n\n\
+         [bans]\nmultiple-versions = \"warn\"\nwildcards = \"deny\"\n\n\
+         [sources]\nunknown-registry = \"deny\"\nunknown-git = \"deny\"\n",
+    );
     let results = judge(&course, &["?deny"]);
     match results[0].outcome {
         Outcome::Blocked => assert!(
@@ -472,8 +485,12 @@ fn the_deny_gate_runs_the_policy_file_and_stays_advisory() {
             "a missing cargo-deny must name its install command: {}",
             results[0].detail
         ),
-        Outcome::Passed | Outcome::Failed => {}
-        other => panic!("unexpected deny outcome: {other:?} ({})", results[0].detail),
+        Outcome::Passed => {}
+        other => panic!(
+            "cargo-deny is installed but the gate did not pass a valid policy: \
+             {other:?} ({})",
+            results[0].detail
+        ),
     }
     assert!(all_must_passed(&results), "?deny is advisory");
 }

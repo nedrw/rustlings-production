@@ -186,6 +186,7 @@ gates = [
     "docs:public",
     "exit-code",
     "unsafe-budget@0",
+    "links",
 ]
 
 
@@ -214,6 +215,7 @@ gates = [
     "docs:public",
     "exit-code",
     "unsafe-budget@0",
+    "links",
 ]
 
 
@@ -225,7 +227,7 @@ kind = "milestone"
 origin = "teach"
 entry = "docs/steps/en/search/1.8-relevance-eval.md"
 time_hint = "75m"
-concepts = ["judgment set", "nDCG", "MRR", "precision@k"]
+concepts = ["judgment set", "nDCG", "MRR"]
 teaches = ["search/relevance-eval@operate"]
 requires = ["search/bm25@apply"]
 run = { cmd = "cargo test -p search --test spec_relevance_eval" }
@@ -242,4 +244,5 @@ gates = [
     "docs:public",
     "exit-code",
     "unsafe-budget@0",
+    "links",
 ]

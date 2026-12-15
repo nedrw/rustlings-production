@@ -19,8 +19,6 @@
 //! term frequency helps but saturates; a longer document scores lower unless `b = 0`; and unknown
 //! terms, empty queries and empty corpora rank nothing.
 
-use std::collections::BTreeMap;
-
 /// Default term-frequency saturation.
 pub const K1: f64 = 1.2;
 /// Default length-normalization weight.
@@ -71,7 +69,7 @@ pub fn rank(docs: &[(u64, &str)], query: &[&str], k1: f64, b: f64) -> Vec<Hit> {
         docs.iter().map(|(doc, text)| (*doc, terms(text))).collect();
     let total: usize = texts.iter().map(|(_, tokens)| tokens.len()).sum();
     let average = (total as f64 / texts.len() as f64).max(f64::EPSILON);
-    let mut scores: BTreeMap<u64, f64> = BTreeMap::new();
+    let mut scores: std::collections::BTreeMap<u64, f64> = std::collections::BTreeMap::new();
     for term in query {
         let term = term.to_lowercase();
         let df = texts

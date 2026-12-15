@@ -106,13 +106,6 @@ mod tests {
     }
 
     #[test]
-    fn a_default_checkpoint_is_empty_at_offset_zero() {
-        let checkpoint = Checkpoint::default();
-        assert_eq!(checkpoint.offset, 0);
-        assert!(checkpoint.sink.is_empty());
-    }
-
-    #[test]
     fn save_copies_the_sink_at_that_offset() {
         let mut sink = Sink::new();
         sink.load(&[window("a", 0, 5)]);

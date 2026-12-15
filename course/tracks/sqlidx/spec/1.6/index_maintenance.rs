@@ -81,6 +81,7 @@ fn a_plan_drift_is_a_change_of_plan_kind() {
     );
 }
 
+// Pins given code: the scaffold ships `docs/maintenance.md`; the step is `Maintenance`, which the other tests fail on.
 #[test]
 fn the_runbook_page_names_the_audit_and_its_signals() {
     let text = std::fs::read_to_string("docs/maintenance.md")

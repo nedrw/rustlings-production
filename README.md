@@ -1,7 +1,7 @@
 # rustlings-production
 
 A step-by-step course for building **production-grade Rust services** — rustlings-style verification
-(one task, one command, pass/fail), but the training ground is ten projects that grow from
+(one task, one command, pass/fail), but the training ground is fourteen projects that grow from
 simple to complex instead of isolated single-file exercises.
 
 ```sh
@@ -107,13 +107,13 @@ acceptance ran green on this tree: the offline fast path 24/24, `kiln verify lak
 see [docs/handoff-m3.md](docs/handoff-m3.md) §4 for the numbers and
 [docs/t4-lakelet.md](docs/t4-lakelet.md) for what T4 delivers.
 
-**M4 is closed.** T5 `meshkv`, the distributed KV / scheduler in 22 steps, with its 18 probes (the
-pool 65 → 83), the `requires_track = "jobq"` cross-track dependency and the sandbox that lays the
+**M4 is closed.** T5 `meshkv`, the distributed KV / scheduler, now 26 steps (22 at M4, plus the
+four-step lease deepen), with its 18 probes (the pool 65 → 83), the `requires_track = "jobq"` cross-track dependency and the sandbox that lays the
 prerequisite reference tree beside it. Acceptance was the four legs recorded in
-[docs/handoff-m4.md](docs/handoff-m4.md) §4: full `selftest` 22/22, `kiln verify meshkv --slow
---json` `{passed: 22, failed: 0, clean: true}` with the slow gates (sim 9, mutants 4, bench-budget 3,
+[docs/handoff-m4.md](docs/handoff-m4.md) §4: full `selftest` 22/22 (at M4), `kiln verify meshkv --slow
+--json` `{passed: 22, failed: 0, clean: true}` (at M4) with the slow gates (sim 9, mutants 4, bench-budget 3,
 conformance 1), the offline fast path, and `cargo xtask ci` exit 0 — and every later full CI
-re-checks `selftest --track meshkv` at 22/22. What T5 delivers: [docs/t5-meshkv.md](docs/t5-meshkv.md).
+re-checks `selftest --track meshkv` — now `26/26`. What T5 delivers: [docs/t5-meshkv.md](docs/t5-meshkv.md).
 
 **M5 is delivered.** The course reads in Chinese (187/187 bodies, `kiln i18n status` — structure 0
 errors, drift 0 warnings, 151 glossary terms), `kiln new-track` plus [docs/new-track.md](docs/new-track.md)
@@ -141,10 +141,19 @@ a track and not a CI gate. Both languages are written for every step, and each `
 probe. The plan and its record: [docs/m6-plan.md](docs/m6-plan.md),
 [docs/handoff-m6-log.md](docs/handoff-m6-log.md).
 
+**M11–M15 are delivered** (2026-10 through 2026-12): the **T5 `meshkv` lease deepen** (four steps —
+conditional write, ownership lease, fencing, split-brain drill — taking the track to 26 steps,
+`selftest --track meshkv` `26/26`), **T10 `sqlidx`** (six steps, `6/6`), **T11 `search`** (eight
+steps, `8/8`), **T12 `repl`** (seven steps, `7/7`), **T13 `etl`** (seven steps, `7/7`), **T14
+`plug`**, a WebAssembly plugin host on `wasmi 2.0.6` (seven steps, `7/7`), and the `deny` should
+gate, which runs a project's `deny.toml` through `cargo deny` when the tool is installed. The TUI
+arrived as `kiln tui` ([docs/tui.md](docs/tui.md)), and a review pass tightened doc-step pages and
+probes. Full CI on `4ffd370` is green across all fourteen tracks (187/187).
+
 **What the numbers below measure.** The M1 numbers were measured on this machine on the M1 tree
 (`bf9ac5f`) with a clean build cache; the T1-only numbers are kept from the M0 tree (`62e7c5c`,
 re-verified at `dd47c11`) and say so; the current-tree numbers are from this README's own pass over
-the M3 tree. The link counts come from the repository-wide report, which counts the repository's own
+the current (M15) tree. The link counts come from the repository-wide report, which counts the repository's own
 pages and names the directories it skipped (`app/<track>` is a learner's working copy, judged by its
 step's own `links` gate).
 
@@ -154,22 +163,23 @@ step's own `links` gate).
   `kiln probe --check` 19/19, and `kiln selftest` — last lines `22/22 step(s) hold the contract` and
   `xtask ci: all checks passed`. (Measured with libtest serialized to dodge the fixture collision
   `bf9ac5f` fixes; that workaround is no longer needed. The unit tests read 208 then; the current
-  tree reads 335 — the growth came with the slow gates, the probe pool and the state-file and
+  tree reads 400 — the growth came with the slow gates, the probe pool and the state-file and
   patch-engine fixes, not with a change to what is judged.)
 - On the current tree (M15, all fourteen tracks): `kiln lint-caps` — `168 capabilities · 207
   slots · 187 ledger positions · 187 authored steps`, no issues; `kiln links` — 408 pages,
-  1211 links, 388 external targets, 0 findings; `kiln probe --check` — 157/157 references,
+  1213 links, 388 external targets, 0 findings; `kiln probe --check` — 157/157 references,
   coverage 129/129 apply slots; `cargo test -p kiln` — 400 + 23 + 1 + 1 + 1;
-  `cargo xtask ci` — **70 min**, every track's `selftest` green (187/187), run with
+  `cargo xtask ci` — **86 min** (latest run on `4ffd370`), every track's `selftest` green (187/187), run with
   `CARGO_NET_OFFLINE=true` and a private `XDG_CACHE_HOME`; `kiln verify lakelet --slow --json` —
   `{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 24, steps: 24}` (625 s, M4 tree).
 - `kiln selftest --track relay` — **476 s**, `24/24 step(s) hold the contract`: every T2 step's spec
   fails on its scaffold, passes on the reference solution, and every must gate is green.
 - `kiln verify relay` — **155 s**, `24/24 judged step(s) pass · 0 failed · 0 not prepared · 0 without
   content`; `kiln caps --track relay` shows the six exit capabilities verified.
-- `kiln links` (offline, the repository's own markdown) — 408 pages, 1211 links, 388 external targets,
-  0 findings; a learner's project under `app/` is skipped and named, so the number is the same on a
-  fresh clone as on a machine mid-course. `kiln links --external` — **115 s** (M0 tree),
+- `kiln links` (offline, the repository's own markdown) — 408 pages, 1213 links, 388 external targets,
+  0 findings; a learner's project under `app/` is skipped and named, so on a clean checkout the number
+  is the same as on a machine mid-course. The walker reads the filesystem, so untracked ignored
+  scratch directories such as `unsloth-tmp/` must be moved aside before measuring. `kiln links --external` — **115 s** (M0 tree),
   `112 answered · 7 unclear · 0 gone` (the seven `?` are hosts that were unreachable from that
   network, not 404s).
 - M0 tree, for reference: `kiln verify --json mailer` — **181 s**, `"passed": 22, "failed": 0`;
@@ -225,7 +235,7 @@ What is not in yet: hosting for the generated site (`kiln site` writes files; no
 Full
 `cargo xtask ci` runs on the development machine (offline, reusing the land target directory), all
 187/187: 1 h 33 min (`6096903`), 2 h 20 min (`a8bef9d`), 2 h 45 min (`044751b`), 50 min (`0bda595`),
-46 min (`e81001d`), 54 min (`b4186a4`), 59 min (`78c1fe8`), 65 min (`0f38b5a`) and 70 min (`b2e2f8e`). The tool records no per-check durations, so treat the spread as load and
+46 min (`e81001d`), 54 min (`b4186a4`), 59 min (`78c1fe8`), 65 min (`0f38b5a`), 70 min (`b2e2f8e`), 85 min (`3a0c1da`) and 86 min (`4ffd370`). The tool records no per-check durations, so treat the spread as load and
 cache warmth, not as a trend; see [docs/handoff-m6-log.md](docs/handoff-m6-log.md) §13, §15, §17
 and §18.
 

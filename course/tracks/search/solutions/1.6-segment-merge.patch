@@ -11,7 +11,7 @@
  use crate::index::Index;
  
  /// How many segments may exist before a merge is due.
-@@ -17,43 +13,71 @@
+@@ -17,48 +13,82 @@
  
  /// A list of immutable segments.
  #[derive(Debug, Clone, Default)]
@@ -71,17 +71,33 @@
 +        docs.dedup();
 +        docs
      }
-+
-     /// Merge every segment into one; answer how many segments were folded together (0 when there
-     /// is nothing to merge).
-     pub fn merge(&mut self) -> usize {
+-    /// Merge every segment into one; answer how many segments were folded together (0 when there
+-    /// is nothing to merge).
+-    pub fn merge(&mut self) -> usize {
 -        todo!("merge the segments into one, preserving the answers")
+-    }
++
+     /// The segments, in the order they were pushed.
+     #[must_use]
+     pub fn segments(&self) -> &[Index] {
+-        todo!("the segments in order")
++        &self.segments
+     }
++
++    /// Merge every segment into one; answer how many segments were folded together (0 when there
++    /// is nothing to merge). A document id present in several segments is taken from the latest
++    /// segment that holds it: its old postings and length are removed before the new ones are
++    /// inserted, so positions from two versions of a document never mix.
++    pub fn merge(&mut self) -> usize {
 +        if self.segments.len() <= 1 {
 +            return 0;
 +        }
 +        let count = self.segments.len();
 +        let mut merged = Index::new();
 +        for segment in self.segments.drain(..) {
++            for doc in segment.doc_ids() {
++                merged.remove_document(doc);
++            }
 +            for term in segment.terms() {
 +                for posting in segment.postings(&term) {
 +                    let length = segment.doc_length(posting.doc).unwrap_or(0);
@@ -91,5 +107,42 @@
 +        }
 +        self.segments.push(merged);
 +        count
-     }
++    }
  }
+--- a/docs/segments.md
++++ b/docs/segments.md
+@@ -1,7 +1,30 @@
+ # Segments: immutable indexes, and when to merge them
+ 
+-<!-- TODO: write this page — the step's spec reads its headings and terms, and the
+-`links` gate checks its targets. Replace the placeholder with real relative links to the
+-project files it describes. -->
++This page is the design half of `search/1.6-segment-merge`. An index that changes is rebuilt in
++pieces: each refresh produces an immutable **segment**, and a query asks every segment and merges
++the document ids. The design question is how many segments may pile up before one merge is due.
+ 
+-[TODO](TODO)
++## The segment
++
++A segment is an [`Index`](../src/index.rs) that nobody mutates: a built, immutable map from terms to posting lists.
++Searching a document means writing a *new* segment (or adding it to the next one); the old segment
++keeps answering the queries it already answered. A tombstone (`search/1.5`) is a separate note that
++hides a document id from every segment until a merge drops the posting for good.
++
++## The merge policy
++
++The policy here is the smallest one that bounds the query fan-out: a merge is due once there are
++more than `MAX_SEGMENTS` (four) segments. [the merge in `segment.rs`](../src/segment.rs) folds every segment into one — same postings, same
++positions, same document lengths — and answers how many segments went in. A merge is not a query
++change: before and after, `search(term)` answers the same sorted document ids.
++
++## Compaction or merge
++
++`lakelet/4.8` calls the same idea compaction and prices it as **write amplification**: every merge
++rewrites the documents it folds, so frequent merges trade query time for write work. The trade-off
++is the policy: merge when the count hurts queries, not on every refresh. Tombstones are the other
++half of the cost — a merge is the only moment a deleted document's posting can leave the disk, which
++is why a tombstone must be kept until the merge that sees it.
++
++The boundary against `store/compaction@design` is the object: a columnar store compacts segments for
++scan cost, this engine merges segments so a term lookup asks four indexes instead of forty.

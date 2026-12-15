@@ -111,6 +111,30 @@ fn replacing_a_document_removes_its_old_postings() {
 }
 
 #[test]
+fn removing_a_document_drops_its_postings_and_length() {
+    let mut index = corpus();
+    assert!(index.remove_document(1));
+    assert_eq!(index.len(), 1);
+    assert!(index.postings("a").is_empty());
+    assert_eq!(
+        index.postings("b"),
+        [Posting {
+            doc: 2,
+            positions: vec![0],
+        }]
+    );
+    assert_eq!(
+        index.postings("c"),
+        [Posting {
+            doc: 2,
+            positions: vec![1],
+        }]
+    );
+    assert_eq!(index.doc_length(1), None);
+    assert!(!index.remove_document(1));
+}
+
+#[test]
 fn insert_posting_builds_a_sorted_list_directly() {
     let mut index = Index::new();
     index.insert_posting("x", 2, vec![0], 1);

@@ -41,6 +41,7 @@ pub struct LoadReport {
 }
 
 /// A sink table keyed by `(key, window start)`.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sink {
     rows: BTreeMap<(String, u64), i64>,

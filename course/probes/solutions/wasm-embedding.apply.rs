@@ -1,10 +1,10 @@
 //! probe = "wasm/embedding@apply"
-//! title = "Look up the export, check the all-i32 signature, call it, and map a trap"
+//! title = "Look up the export, check its arity, call it, and map a trap"
 //! hint = "Unknown export is MissingExport(name); wrong arity is BadSignature(name); a body returning Err is Trap(message); a good call collects its i32 results."
 //!
 //! Step `plug/1.1-embedding` wraps the interpreter in a small Plugin type: load compiles and
-//! instantiates a module, call finds an exported function, checks that its signature is
-//! all-i32 and matches the arguments, calls it, and collects its results. This probe strips the
+//! instantiates a module, call finds an exported function, checks that the argument count
+//! matches the export's arity, calls it, and collects its results. This probe strips the
 //! interpreter to a table of exports so the exercise is the typed call boundary.
 //!
 //! ## What you write

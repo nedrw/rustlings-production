@@ -130,6 +130,7 @@ fn an_empty_script_reports_nothing() {
     assert!(!report.caught_stale());
 }
 
+// Pins given code: the scaffold ships `docs/lease-drill.md`; the step is `replay`, which the other tests fail on.
 #[test]
 fn the_runbook_page_names_the_scenario_and_its_signals() {
     let text = std::fs::read_to_string("docs/lease-drill.md")

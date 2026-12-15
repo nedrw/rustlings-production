@@ -22,8 +22,6 @@
 //! a record below the watermark is late and counted; a record exactly on the watermark is on
 //! time; zero allowed lateness makes any drop in event time late; and keys aggregate separately.
 
-use std::collections::BTreeMap;
-
 /// A clean event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
@@ -65,7 +63,8 @@ pub fn aggregate(events: &[Event], window_size: u64, allowed_lateness: u64) -> O
     let size = window_size.max(1);
     let mut max_event_time = 0u64;
     let mut late = 0u64;
-    let mut totals: BTreeMap<(String, u64), i64> = BTreeMap::new();
+    let mut totals: std::collections::BTreeMap<(String, u64), i64> =
+        std::collections::BTreeMap::new();
     for event in events {
         max_event_time = max_event_time.max(event.event_time);
         let watermark = max_event_time.saturating_sub(allowed_lateness);

@@ -75,6 +75,7 @@ fn an_accepted_epoch_is_remembered_in_order() {
     assert_eq!(fence.highest(), 5);
 }
 
+// Pins given code: the scaffold ships `docs/lease.md`; the step is `Fence`, which the other tests fail on.
 #[test]
 fn the_design_page_names_the_sections_in_order() {
     let text = page();
@@ -91,6 +92,7 @@ fn the_design_page_names_the_sections_in_order() {
     }
 }
 
+// Pins given code: the scaffold ships `docs/lease.md`; the step is `Fence`, which the other tests fail on.
 #[test]
 fn the_design_page_carries_the_terms_the_argument_needs() {
     let text = page();
@@ -102,6 +104,7 @@ fn the_design_page_carries_the_terms_the_argument_needs() {
     }
 }
 
+// Pins given code: the scaffold ships `docs/lease.md`; the step is `Fence`, which the other tests fail on.
 #[test]
 fn the_design_page_names_both_coordination_sides() {
     let text = page();

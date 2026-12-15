@@ -23,7 +23,7 @@
 +}
 +
 +/// A set of shards, each an [`Index`].
-+#[derive(Debug, Clone, Default)]
++#[derive(Debug, Clone)]
 +pub struct Sharded;
 +
 +impl Sharded {

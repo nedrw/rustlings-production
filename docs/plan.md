@@ -1,6 +1,6 @@
 # rustlings-production 规划（v2）
 
-> 状态：规划已定稿；**M0（判定器 + T1 全部 22 步）已交付**，当前在 M1。T1 交付物见
+> 状态：规划已定稿；**M0–M15 全部交付**（14 条 track / 187 步 / 157 道探题），进入维护模式。T1 交付物见
 > [t1-mailer.md](t1-mailer.md)，验收见 [handoff-m0.md](handoff-m0.md) §1。
 > 配套文档：[课程体系与能力模型](curriculum.md)、[编写规范](authoring.md)、[M0 构建日志](handoff-m0-log.md)。
 > 环境基线（已实测，2026-10）：rustc/cargo 1.98.1、edition 2024；容器运行时是 Podman 6.1.2 的 docker
@@ -9,7 +9,7 @@
 
 ## 0. 一句话
 
-rustlings 的训练场是「单文件小题」；这门课的训练场是**五个从简单到复杂、各自独立的生产级服务项目**，
+rustlings 的训练场是「单文件小题」；这门课的训练场是**十四个从简单到复杂、各自独立的生产级服务项目**，
 步步可验证（规格测试 + 生产闸门），且**同一能力不会在不同项目里重教一遍**——讲解去重由机制强制，不靠作者自觉。
 
 ## 1. 已确认的约束（v2 的输入）
@@ -33,7 +33,7 @@ rustlings 的训练场是「单文件小题」；这门课的训练场是**五�
 
 - 不教语法基础（前置：rustlings 全通或等价经历）。
 - 不做在线判题、不做防作弊 DRM（自学场景；机制见 §3 D2）。
-- 不覆盖全部生态：FFI、`no_std`/embedded、WASM、GPU 不在核心路径（后续可作第 6 条 track）。
+- 不覆盖全部生态：FFI、`no_std`/embedded、GPU 不在核心路径；WASM 插件宿主已作为 T14 `plug` 交付，WASI / Component Model 不在核心路径。
 
 ## 2. 核心机制
 
@@ -237,7 +237,7 @@ T1 的 `mailer/1.22-runbook` 是这个题型的参考样本（正文、规格、
 | `sim@N`（slow） | 确定性模拟：同一套件在 ≥N 个种子下跑，每个种子绿、指定种子重放两遍的摘要逐字节一致、且种子之间真的产生不同结果 | `kiln/src/gates/sim.rs`：课程侧 `course/tracks/<track>/sim/<step-id>.toml` 给种子表与命令，闸门带 `KILN_SIM_SEED` 重跑本步套件（与 3.5 的 `KILN_BACKEND` 同一机制） | T4·4.4 |
 | `soak@N`（slow） | 长跑无泄漏、无堆积：循环数达到地板，且每个活计数在课程上界内 | `kiln/src/gates/soak.rs`：课程侧 `soak/<step-id>.toml` 给 `cycles_min` 与每个计数的上界；**墙钟只作证据、不当判据**（handoff M3 §4.2） | T4·4.17 |
 | `fuzz@N`（slow） | 种子搜索跑够次数，且课程侧文件要求的那几条回归输入都被重放过 | `kiln/src/gates/fuzz.rs`：课程侧 `fuzz/<step-id>.toml` 给种子、`iterations_min` 与语料条数（语料在哪、什么形状是那一步自己的事）；`cargo-fuzz` 是生产里的做法，不进闸门 | T4·4.2 |
-| `?deny`（**should**） | 许可/版本/来源策略 | `kiln/src/gates/deny.rs`：在位时离线跑 `cargo deny --offline check licenses bans sources` 读项目 `deny.toml`；缺 `deny.toml` 判 `failed`；未装 `cargo-deny` 时 `blocked` + `cargo install cargo-deny --locked` | T2 末 |
+| `?deny`（**should**） | 许可/版本/来源策略 | `kiln/src/gates/deny.rs`：在位时离线跑 `cargo deny --offline --color never check licenses bans sources` 读项目 `deny.toml`；缺 `deny.toml` 判 `failed`；未装 `cargo-deny` 时 `blocked` + `cargo install cargo-deny --locked` | T2 末 |
 | `unsafe-budget@N` | 无未注明 unsafe | `kiln/src/gates/unsafe_budget.rs`：**本步补丁写下的**源码里的 `unsafe` 计数 + 每处 `// SAFETY:` + 项目无 unsafe 时要求 `unsafe_code = "deny"` | T3·3.24 |
 | `semver@baseline` | 公开 API 与基线兼容 | `kiln/src/gates/semver.rs`：用 `rustc` 编译课程基线见证文件（`cargo-semver-checks` 是生产里的做法，不进闸门） | T3·3.2 |
 | `container-repro` | 镜像跑的是同一面二进制、且体积在预算内 | `kiln/src/gates/container_repro.rs`（重新构建 + `--check-config` 对照） | T1 步 21 |
@@ -301,11 +301,11 @@ T1 的 `mailer/1.22-runbook` 是这个题型的参考样本（正文、规格、
 | T2 | `relay` Webhook 投递服务 **已交付** | 中 | 24 | 至少一次投递、顺序与幂等、DLQ、HMAC 签名、SSRF 防护、限流、多租户 |
 | T3 | `jobq` 通用任务队列（库 + 服务 + CLI）**已交付** | 中高 | 27 | 库设计、事务与 `SKIP LOCKED` 深化、cron、变异/覆盖率/基准闸门、在线 schema 演进 |
 | T4 | `lakelet` 遥测摄取与查询 **已交付** | 高 | 24 | WAL 与崩溃恢复、列式存储与压缩、查询引擎、批处理与写放大、性能剖析与 soak |
-| T5 | `meshkv` 分布式 KV / 调度（可选）**已交付** | 最高 | 26 |
-| T6 | `cache` 读缓存层 | 中 | 8 | 读穿与失效、单飞、过期抖动、版本化键、两层、命中率 SLO、熔断 |
-| T7 | `broker` 分区消息日志 | 中 | 9 | 分区路由、提交偏移、再平衡、lag、重放、顺序、恰好一次、模式演进 |
-| T8 | `rpc` 契约先行的 RPC 层 | 中 | 5 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用 |
-| T9 | `platform` 服务上线的那一层 | 中高 | 7 | 探针接线、发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练 |
+| T5 | `meshkv` 分布式 KV / 调度（可选）**已交付** | 最高 | 26 | 拓扑与共识、日志复制与快照、成员变更、租约与栅栏、混沌与演练 |
+| T6 | `cache` 读缓存层 **已交付** | 中 | 8 | 读穿与失效、单飞、过期抖动、版本化键、两层、命中率 SLO、熔断 |
+| T7 | `broker` 分区消息日志 **已交付** | 中 | 9 | 分区路由、提交偏移、再平衡、lag、重放、顺序、恰好一次、模式演进 |
+| T8 | `rpc` 契约先行的 RPC 层 **已交付** | 中 | 5 | 字段号兼容、绝对 deadline、状态码、流式窗口、多路复用 |
+| T9 | `platform` 服务上线的那一层 **已交付** | 中高 | 7 | 探针接线、发布算术、中断预算、外部 secrets、OIDC、自动伸缩、发布演练 |
 | T10 | `sqlidx` 小型 SQL 引擎 **已交付** | 中高 | 6 | 堆页与 B-tree、统计信息与直方图、代价模型、计划与 EXPLAIN、索引维护 |
 | T11 | `search` 倒排索引搜索引擎 **已交付** | 中高 | 8 | 分词器与倒排索引、查询语言、BM25、增量段、段合并、分片、相关性评测 |
 | T12 | `repl` 主从复制与故障转移 **已交付** | 中高 | 7 | 预写日志重放、副本应用与 lag、同步/异步确认、read-your-writes、提升与栅栏、重新同步、故障转移演练 |
@@ -361,10 +361,10 @@ capstone 不是 track（见 [capstone.md](capstone.md)）。每条 track 自成�
   4. `lint-caps` 全仓通过（无重复教学、依赖可达、出口对齐）；
   5. i18n 结构完整（漂移只告警）。
 - 课程 CI 与本地闸门同源：CI 只调 `cargo xtask ci`，避免「本地绿 CI 红」。CI 跑容器用 service container；本地跑容器走 §9 的运行时抽象。
-- **间隔重复**（自学场景的关键补丁）：118 步跨越数月，早先学的能力必然生疏。state 里为每个能力记录 `level` 与 `last_verified`，`kiln review --due`（默认 45 天）把这些能力变成 3–10 分钟的 `probe` 小题重新抽查，并更新 `last_verified`。
+- **间隔重复**（自学场景的关键补丁）：187 步跨越数月，早先学的能力必然生疏。state 里为每个能力记录 `level` 与 `last_verified`，`kiln review --due`（默认 45 天）把这些能力变成 3–10 分钟的 `probe` 小题重新抽查，并更新 `last_verified`。
 - 工具链钉死 + 一条「依赖刷新」维护流程，避免课程随 crate 漂移腐烂。
 - **外部工具缺失当成一等公民**：本机只装了 `cargo clippy`/`fmt`/`watch`/`expand`，`nextest`/`llvm-cov`/`mutants`/`deny` 全未装。闸门必须先探测工具，缺失时报「跑 `cargo install cargo-mutants`」这类可执行指令，而不是抛退出码；`kiln doctor` 一次性列出全部缺失项与安装命令。
-- **`must` 慢闸门不许需要未安装的工具**（M2 定下，plan §6 的表按此实现）：`mutants`/`bench-budget`/`semver`/`unsafe-budget`/`conformance` 都由 `kiln` 自己用编译器、课程目录里的基线文件与确定性计数判定；`cargo-mutants`/`cargo-semver-checks`/`cargo-llvm-cov`/`cargo-deny` 是生产里的做法，写进正文与 `doctor`，但不是判据。缺口工具能改变的只有一件事：`coverage` 与 `deny` 是 `should`，缺工具时 `⚠ blocked` 并给出安装指令。
+- **`must` 慢闸门不许需要未安装的工具**（M2 定下，plan §6 的表按此实现）：`mutants`/`bench-budget`/`semver`/`unsafe-budget`/`conformance` 都由 `kiln` 自己用编译器、课程目录里的基线文件与确定性计数判定；`cargo-mutants`/`cargo-semver-checks`/`cargo-llvm-cov`/`cargo-deny` 是生产里的做法，写进正文与 `doctor`，但不是判据。缺口工具能改变的只有一件事：`coverage` 与 `deny` 是 `should`，缺工具时 `⚠ blocked` 并给出安装指令（`deny` 在位时仍会按 `deny.toml` 跑 licenses/bans/sources）。
   - 可复现性的三个来源：判据是**编译器与计数**（没有一项看墙钟时间或网络）；取样是**确定性**的（变异体按源序等距取前 6 个，预算基线是课程文件，后端列表是项目文件）；**工具缺失不改判**（`must` 不依赖外部工具，`should` 缺失时只警告）。
   - **`sim`/`soak`/`fuzz` 是 T4 的三条新慢门**（M3 把这三行从 `Pending` 变成 `Ready`，注册表里的“ready 名单必须逐字相等”那个测试同步改）：
     `sim@N` 用课程侧的种子表重跑本步套件（每个种子绿 + 同种子重放摘要一致 + 种子之间不同），`soak@N` 用循环数地板与活计数上界判泄漏
@@ -395,7 +395,7 @@ T1 已按这份表钉过一次精确版本（在 `app/mailer/Cargo.toml` 里，�
 | **M1 去重机制 + T2** | 能力台账、`lint-caps`（§3 D4 六条规则）、deepen/transfer 模板与 RECALL 卡片、`kiln plan --fast`/`probe`、间隔重复；**T2 `relay` 全部 24 步** | `lint-caps` 全仓通过；T2 的**6** 个 deepen/transfer 步（1 transfer + 5 deepen，见 `track.toml` 与 curriculum §7）无 WHY 段、RECALL 点名真实存在的更早步骤；`plan --fast` 能正确跳过 T1 已证明能力；`review --due` 有真实 probe 题 |
 | **M2 T3 + 慢闸门** | **T3 `jobq` 27 步**；mutants/coverage/bench/semver/unsafe 接入；conformance 套件 | 故意引入的劣化能被 mutants 与 bench-budget 抓到；`semver` 能拦住破坏性改动 |
 | **M3 T4 + 容器与性能基建** | **T4 `lakelet` 24 步**；镜像预拉与运行时抽象打磨；soak/剖析流程 | 无网环境（镜像已预拉）能跑完 T4 的快路径；soak 能发现故意注入的任务泄漏 |
-| **M4 T5 + 分布式基建** | **T5 `meshkv` 22 步**（可选 track）；`turmoil`/`madsim` 确定性模拟；集群故障演练 | 同一 seed 重复跑结果一致；注入网络分区后系统行为可预测且断言明确 |
+| **M4 T5 + 分布式基建** | **T5 `meshkv` 26 步**（M4 时 22 步，后加深租约 4 步；可选 track）；`turmoil`/`madsim` 确定性模拟；集群故障演练 | 同一 seed 重复跑结果一致；注入网络分区后系统行为可预测且断言明确 |
 | **M5 收尾** | 中文全量翻译（或首批核心步骤 + 术语表）、文档站、`kiln new-track` 指南、年度维护流程 | 用指南在 1 小时内起一条 3 步的玩具 track；`i18n status` 能报出漂移 |
 
 进度（2026-10）：**M0 已结束**——T1 的 22 步全部写完，冻结在 `c08f33a` 的验收是
@@ -431,6 +431,13 @@ T7 `broker` 9 步、T8 `rpc` 5 步、T9 `platform` 7 步）；capstone 见下。
 （T9 `platform`）；M10 capstone 与协作模板。顺序、判据与成本在 [m6-plan.md](m6-plan.md)；施工日志在
 [handoff-m6-log.md](handoff-m6-log.md)。
 
+**M11–M15 已交付**（2026-10 至 2026-12）：可选 track 与扩展全部落地——T5 `meshkv` 租约深化 4 步
+（条件写、所有权租约、fencing、脑裂演练，26 步）、T10 `sqlidx`（6 步）、T11 `search`（8 步）、
+T12 `repl`（7 步）、T13 `etl`（7 步）、T14 `plug`（7 步，wasmi 2.0.6）；`deny` 闸门落地（`should`；
+cargo-deny 在位时离线运行项目 `deny.toml` 的 licenses/bans/sources）；`kiln tui`（ratatui，见
+[tui.md](tui.md)）。当前全量：168 能力 / 207 槽位 / 187 步 / 157 道探题（129/129 apply），
+`cargo xtask ci` 在 `4ffd370` 上 86 min 全绿。
+
 顺序上的硬约束：**M0 必须先出 T1 的 22 步真实内容，再补框架功能**。
 反面教材是「先写完美框架、内容放最后」——判据格式只有写真题时才能定型，而 T1 正好同时也是框架的压力测试。
 
@@ -446,17 +453,17 @@ T7 `broker` 9 步、T8 `rpc` 5 步、T9 `platform` 7 步）；capstone 见下。
 
 ### 内容体量（真实成本，供你判断）
 
-118 步 × （正文 + 规格测试 + 闸门接线 + scaffold/参考解 + 自测）≈ 每步 2–4 小时，
-合计约 **250–450 小时**的课程内容工时（不含框架本身）。这是这门课真正的成本项；
+187 步 × （正文 + 规格测试 + 闸门接线 + scaffold/参考解 + 自测）≈ 每步 2–4 小时，
+合计约 **400–750 小时**的课程内容工时（规划时按 118 步估 250–450 小时；不含框架本身）。这是这门课真正的成本项；
 如果中途想收口，收口点在 T1/T2（已是完整的「生产级入门」课程），T3–T5 是加长线。
 
 ## 12. 风险与取舍
 
 | 风险 | 影响 | 对策 |
 | --- | --- | --- |
-| 内容体量（118 步） | 半成品课程 | 垂直切片优先（M0 = T1 完整）；每条 track 自成一个可交付的课程；T5 可砍 |
+| 内容体量（187 步） | 半成品课程 | 垂直切片优先（M0 = T1 完整）；每条 track 自成一个可交付的课程；T5 可砍 |
 | 去重规则过严 → 作者用 `reteach` 绕过 | 机制形同虚设 | `reteach` 必须写理由并在 `selftest` 输出汇总；`kiln caps` 可查所有 `reteach` |
-| 5 条独立 track 的维护成本 | 半年后某条编译不过 | 各自钉工具链 + `selftest` 全覆盖 + 年度依赖刷新 |
+| 14 条独立 track 的维护成本 | 半年后某条编译不过 | 各自钉工具链 + `selftest` 全覆盖 + 年度依赖刷新 |
 | 容器/镜像不稳定（实测本机就是 podman + 国内镜像源 + 拉取超时） | 学员卡在环境 | 运行时抽象 + 镜像预拉 + `doctor` 前置诊断 + 早期步骤不依赖容器 |
 | 翻译漂移 | 中英不一致误导 | `source_hash` 漂移检测；英文为唯一真源；术语表 |
 | 单项目递进导致落队 | 学习者放弃 | 每步参考解可应用可回退；`plan --fast` 跳过已证明能力；`review --due` 防遗忘 |

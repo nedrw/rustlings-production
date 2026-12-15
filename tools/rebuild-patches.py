@@ -346,6 +346,35 @@ def semantics(patch_text: str) -> dict[str, tuple]:
     return sections
 
 
+def applies(patch_text: str, from_tree: Path, work: Path) -> bool:
+    """Whether `patch_text` applies cleanly to a copy of `from_tree`.
+
+    `semantics` compares what a patch adds and removes, which ignores context lines; but a change
+    to a context line means the committed patch no longer applies to the fixed tree even when the
+    added and removed lines are unchanged (measured when a review fix removed a `Default` derive:
+    the committed solution kept the old derive in its context and `--check` failed applying it).
+    """
+    scratch = Path(tempfile.mkdtemp(prefix="apply-", dir=work))
+    try:
+        tree = scratch / "tree"
+        copy_tree(from_tree, tree)
+        patch = scratch / "patch.diff"
+        patch.write_text(patch_text)
+        # `patch`, not `git apply`: some committed patches carry a `diff --git` header without
+        # git's `new file mode` line, which `git apply` rejects while kiln and `patch` accept it.
+        # `-F 0` turns off fuzz so a changed context line really is a failure.
+        result = subprocess.run(
+            ["patch", "--dry-run", "-p1", "-F", "0", "-i", str(patch)],
+            cwd=tree,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode == 0
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def rustfmt_tree(tree: Path, config: Path) -> None:
     """Format every Rust file the tree holds.
 
@@ -430,6 +459,22 @@ def self_test() -> int:
             print("self-test FAILED: a changed line was not read as a content difference")
             return 1
         print("✓ hunk boundaries are not content; the added lines are")
+
+        # 5. A context line that changed means the committed patch no longer applies, even though
+        #    its added and removed lines are the same.
+        if not applies(narrow, before, work):
+            print("self-test FAILED: a matching patch was reported as not applying")
+            return 1
+        stale_context = (
+            "--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,2 +1,2 @@\n"
+            " fn some_other_function() {}\n"
+            "-fn a() {}\n"
+            "+fn a() { let _ = 1; }\n"
+        )
+        if semantics(stale_context) != semantics(narrow) or applies(stale_context, before, work):
+            print("self-test FAILED: a stale context line was not distinguished from a live one")
+            return 1
+        print("✓ a changed context line is not mistaken for an applicable patch")
         print("self-test: all checks passed")
         return 0
     finally:
@@ -553,7 +598,7 @@ def main() -> None:
             if kind == "scaffold" and re.search(r"^-(?!--)", rebuilt, re.MULTILINE):
                 fail(f"{relative}: the rebuilt scaffold removes lines, which a scaffold may not do "
                      "(authoring.md §5) — the fix belongs in the solution of the step that owns them")
-            if semantics(rebuilt) == semantics(committed):
+            if semantics(rebuilt) == semantics(committed) and applies(committed, from_tree, work):
                 print(f"identical  {relative}")
             elif args.check:
                 drifted.append(relative)

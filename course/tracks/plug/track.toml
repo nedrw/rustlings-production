@@ -35,7 +35,7 @@ kind = "milestone"
 origin = "teach"
 entry = "docs/steps/en/plug/1.1-embedding.md"
 time_hint = "70m"
-concepts = ["wasm module", "store", "instance", "typed export"]
+concepts = ["wasm module", "store", "typed export"]
 teaches = ["wasm/embedding@apply"]
 requires = []
 run = { cmd = "cargo test -p plug --test spec_embedding" }
@@ -216,4 +216,5 @@ gates = [
     "docs:public",
     "exit-code",
     "unsafe-budget@0",
+    "links",
 ]

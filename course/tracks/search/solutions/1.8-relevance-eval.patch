@@ -92,3 +92,43 @@
 +        ndcg: ndcg_at_k(ranked, grades, k),
 +    }
  }
+--- a/docs/relevance.md
++++ b/docs/relevance.md
+@@ -1,7 +1,33 @@
+ # Relevance: the judgment set, the metrics, and the regression gate
+ 
+-<!-- TODO: write this page — the step's spec reads its headings and terms, and the
+-`links` gate checks its targets. Replace the placeholder with real relative links to the
+-project files it describes. -->
++This page is the runbook half of `search/1.8-relevance-eval`. A ranking is not better because it
++looks better on one query; it is better when it scores higher on judgments somebody wrote down.
+ 
+-[TODO](TODO)
++## The judgments
++
++A **judgment set** maps a document id to a grade for a query: `0` (or absent) means not relevant,
++higher numbers mean more relevant. The metrics below are implemented in [`eval.rs`](../src/eval.rs),
++and [the segment design](segments.md) is the index side they measure. The set is checked in beside the engine: every ranking change is
++measured against the same judgments, so two runs are comparable.
++
++## The metrics
++
++- **precision@k** — the fraction of the first `k` results that are relevant, divided by `k`;
++- **MRR** — one over the rank of the first relevant result, or `0` when none is found;
++- **nDCG** at `k` — graded relevance discounted by `log2(rank + 1)`, divided by the ideal ordering
++  of the same grades.
++
++The numbers are deterministic: the same ranked list and the same grades always give the same
++report. The runbook records the report for every release so a drop is visible in a diff.
++
++## The regression gate
++
++Before a ranking change ships:
++
++1. run `evaluate(ranked, grades, k)` on the judgment set;
++2. compare with the recorded baseline — precision, MRR and nDCG must not drop;
++3. if a metric drops, say which query and which judgment set; a relevance change is a product
++   decision, not a tuning accident.
++
++A metric without its judgment set is a number nobody can audit; a judgment set without a runbook is
++a test nobody runs.

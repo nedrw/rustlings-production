@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/src/index.rs
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,89 @@
 +//! The inverted index: each term maps to the documents and the positions it appears at.
 +//!
 +//! `search/1.2-inverted-index` is the structure the rest of the track queries. `1.1` produced a
@@ -83,6 +83,11 @@
 +    pub fn insert_posting(&mut self, term: &str, doc: u64, positions: Vec<usize>, length: usize) {
 +        let _ = (term, doc, positions, length);
 +        todo!("insert one posting in document order")
++    }
++    /// Remove every posting for `doc` and its length, answering whether it was present.
++    pub fn remove_document(&mut self, doc: u64) -> bool {
++        let _ = doc;
++        todo!("drop the document's postings and length")
 +    }
 +}
 --- a/src/lib.rs

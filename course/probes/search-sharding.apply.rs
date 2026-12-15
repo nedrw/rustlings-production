@@ -112,8 +112,11 @@ pub fn shard_of(doc: u64, shards: u64) -> u64 {
 }
 
 /// A set of shards.
-#[derive(Debug, Clone, Default)]
-pub struct Sharded;
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct Sharded {
+    shards: Vec<Vec<(u64, String)>>,
+}
 
 impl Sharded {
     /// `shards` empty shards (at least one).

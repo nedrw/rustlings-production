@@ -18,6 +18,8 @@
 //! inserts and zero updates; a changed value updates in place; a mixed batch counts only
 //! changes; and duplicates in one batch apply in order.
 
+use std::collections::BTreeMap;
+
 /// One tumbling window's aggregate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
@@ -39,14 +41,17 @@ pub struct LoadReport {
 }
 
 /// A sink table keyed by `(key, window start)`.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Sink;
+pub struct Sink {
+    rows: BTreeMap<(String, u64), i64>,
+}
 
 impl Sink {
     /// An empty sink.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
     /// How many rows the sink holds.

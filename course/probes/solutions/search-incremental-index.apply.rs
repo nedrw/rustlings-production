@@ -25,7 +25,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The terms of `text`: lowercase ASCII alphanumeric runs, in order (repeats kept).
-fn terms(text: &str) -> Vec<String> {
+#[must_use]
+pub fn terms(text: &str) -> Vec<String> {
     let mut terms = Vec::new();
     let mut current = String::new();
     for character in text.chars() {
@@ -42,6 +43,7 @@ fn terms(text: &str) -> Vec<String> {
 }
 
 /// What a reader sees: the state as of the last refresh.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Snapshot {
     postings: BTreeMap<String, Vec<u64>>,
@@ -75,6 +77,7 @@ impl Snapshot {
 }
 
 /// The writer: staged adds and deletes become visible on [`Indexer::refresh`].
+#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub struct Indexer {
     postings: BTreeMap<String, Vec<u64>>,

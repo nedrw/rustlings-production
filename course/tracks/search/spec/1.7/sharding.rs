@@ -17,6 +17,12 @@ fn shard_of_is_deterministic_and_in_range() {
 }
 
 #[test]
+fn zero_shards_is_one_shard() {
+    let sharded = Sharded::new(0);
+    assert_eq!(sharded.shard_count(), 1);
+}
+
+#[test]
 fn documents_spread_over_the_shards() {
     let shards: BTreeSet<u64> = (0..100u64).map(|doc| shard_of(doc, 4)).collect();
     assert_eq!(shards.len(), 4, "{shards:?}");

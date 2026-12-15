@@ -3,6 +3,9 @@
 > 与 [t1-mailer.md](t1-mailer.md)、[t2-relay.md](t2-relay.md)、[t3-jobq.md](t3-jobq.md)、
 > [t4-lakelet.md](t4-lakelet.md) 同构。M4 的计划与决策在 [m4-plan.md](m4-plan.md)，施工记录在
 > [handoff-m4.md](handoff-m4.md)（契约、规则与缺口）与 [handoff-m4-log.md](handoff-m4-log.md)（分段日志）。
+>
+> 注：M4 交付时为 22 步；2026-12 的租约深化追加 5.23–5.26（条件写、所有权租约、fencing、脑裂演练），
+> track 现为 26 步。下文 §5 的实测数字保留 M4 时点（除单独标注的当前数字）。
 
 ## 1. 一句话与资产
 
@@ -17,14 +20,14 @@ T5 是一个用步一层层长出来的**共识集群**：写入是一条日志�
 
 | 资产 | 位置 |
 | --- | --- |
-| 22 步正文（英文） | `course/docs/steps/en/meshkv/` |
-| 22 份只读规格 + hash 清单 | `course/tracks/meshkv/spec/`、`spec/manifest.toml` |
+| 26 步正文（英文） | `course/docs/steps/en/meshkv/` |
+| 26 份只读规格 + hash 清单 | `course/tracks/meshkv/spec/`、`spec/manifest.toml` |
 | scaffold / 参考解（逐步） | `course/tracks/meshkv/{scaffold,solutions}/` |
 | 课程侧参数与基线 | `sim/*.toml`、`budget/*.toml`、`conformance.toml`、`skeleton/` |
 | 跨 track 依赖 | `track.toml` 的 `requires_track = "jobq"`（plan §3 D6） |
 | 探题 | `course/probes/`（全课程 83 道；T5 18 道，5 个槽位按政策不出题，见 §6） |
 
-## 2. 22 步一览
+## 2. 26 步一览
 
 | 步 | 主题 | 建立的槽位 | 这一步把什么变成接口 |
 | --- | --- | --- | --- |
@@ -50,6 +53,10 @@ T5 是一个用步一层层长出来的**共识集群**：写入是一条日志�
 | 5.20 | 复用 `jobq` 引擎 | `api/library-reuse@design` | path 依赖接进来，`jobq` 零改动是判据 |
 | 5.21 | 协议与升级演进 | `dist/protocol-evolution@design`、`ops/rolling-upgrade@design` | 两个版本号各自走；新特性要等所有节点都会 |
 | 5.22 | 毕业演练 | `dist/consistency-audit@operate` | 多节点故障后，每个共同下标上的摘要都相同 |
+| 5.23 | 条件写：桶先守约，节点才服务 | `coordination/conditional-write@apply` | 存储契约：四次条件写、两次必须被拒 |
+| 5.24 | 一次只有一个主人：租约与纪元 | `coordination/ownership-lease@apply` | 赢下条件写才拥有；过期接管递增纪元 |
+| 5.25 | 纪元不是标签，是闸门：fencing 与两种协调哲学 | `coordination/fencing@design` | 旧纪元写入被拒；与 Raft 的对照设计页 |
+| 5.26 | 租约脑裂演练：停下来的是主人，不是租约 | `coordination/split-brain@operate` | 过期接管后旧主人的写被拒；演练报告 + runbook |
 
 ## 3. 项目最后的形状
 
@@ -80,10 +87,10 @@ slo、unsafe、reuse、protocol、audit、sdk）、`tests/spec_*.rs`（课程拷
 
 | 项 | 值 |
 | --- | --- |
-| 逐步 `selftest` | 5.1–5.22 全部把契约走通（scaffold 红、参考解绿、must 门全绿）：`22/22 step(s) hold the contract` |
+| 逐步 `selftest` | M4 时点 5.1–5.22 全部把契约走通：`22/22 step(s) hold the contract`；租约深化后现为 **26/26**（5.23–5.26 为后加） |
 | `kiln probe --check` | **83/83** 参考解编译并全绿（T5 新增 18 道，池 65 → 83）|
 | 课程自有检查 | `kiln lint-caps`：`97 capabilities · 136 slots · 119 ledger positions · 119 authored steps`，`no issues.`；`kiln links` offline：139 页 · 557 链接 · 330 外部目标，0 findings；`cargo test -q -p kiln`：351 + 21 + 1 passed（M4 时点） |
-| 全步判定（毕业树，快路） | `kiln verify meshkv`（22 步解全铺的毕业树）：**22/22 judged step(s) pass** · 0 failed · 0 not prepared |
+| 全步判定（毕业树，快路） | `kiln verify meshkv`（M4 时点 22 步解全铺的毕业树）：**22/22 judged step(s) pass** · 0 failed · 0 not prepared |
 | 全步判定（`--slow`） | `kiln verify meshkv --slow --json`，同一棵毕业树：**`{blocked: 0, clean: true, failed: 0, not_authored: 0, passed: 22, steps: 22}`**，exit 0，**42 s**。慢门真跑：`sim@3` 9 步（transcripts 与 seed 重放）、`mutants@80` 4 步（5.3 10/12、5.5 12/12、5.7 4/5、5.10 6/6）、`bench-budget@10` 3 步（5.4 5 计数、5.17 9、5.18 9）、`conformance@2`（scripted ✓ / in-process ✓）|
 | `cargo xtask ci` | **exit 0 · `xtask ci: all checks passed`**（私有缓存）：五轨 selftest `22/22 + 24/24 + 27/27 + 24/24 + 22/22`、83/83 探题、全部门与 `cargo test --workspace` |
 

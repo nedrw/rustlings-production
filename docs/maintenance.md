@@ -16,7 +16,7 @@
 | 规格文件被改动而清单没重钉 | `spec-integrity` | `kiln spec manifest --track <t>` |
 | 能力台账与 `docs/curriculum.md` §3 不一致 | `ledger_matches_curriculum`（`cargo test`） | 台账与文档同时改 |
 | 探题引用的能力/深度已经变了 | `kiln probe --check` | `course/probes/` |
-| 正文里的外部链接腐烂（330 个） | **没人**，除了 `kiln links --external` | 正文 |
+| 正文里的外部链接腐烂（388 个） | **没人**，除了 `kiln links --external` | 正文 |
 | 一行正文以 `<` 开头（渲染成原始 HTML，段落断在半句） | `kiln site --check`（在 ci 里） | 重排那一行 |
 | 英文正文改了、译文没跟上 | **没人**，除了 `kiln i18n status` 的漂移告警 | 译文（或词表） |
 | 新语言的站点标签、track 名没翻 | **没人**（缺键就回退英文，永远不报错） | `locales/<locale>/ui.toml`、`[localized_titles]` |
@@ -58,12 +58,12 @@
    `track.toml` 的 `images = [...]`、**scaffold 里那个 `const IMAGE`**（例如
    `mailer/scaffold/1.9-postgres.patch` 的 `tests/support/postgres.rs`）、以及会碰这个镜像的正文
    （`grep -rn "postgres:17" course/docs`）。然后 `kiln images pull` 再用 `kiln images` 确认。
-6. **外部链接**：`kiln links --external`。它要网络，所以永远不是一个门；330 个链接里每年坏几个是
+6. **外部链接**：`kiln links --external`。它要网络，所以永远不是一个门；388 个链接里每年坏几个是
    常态，坏掉的换掉或删掉（`links` 的离线那一半仍要全绿）。
 7. **慢门与容器**：`kiln verify --slow`（按 track 跑，能在 `kt` 里分 track 定位）。它跑
    `slow:` 前缀的门——mutants、coverage、soak——这些 `cargo xtask ci` 不跑。容器相关的 track
    （mailer 1.9 起、jobq、relay、lakelet 1.21/4.22）第一次跑之前 `kiln images pull`。
-8. **站点**：`kiln site` 把整门课渲染进 `site/`（317 页、两种语言、一个搜索索引）；它先渲染到
+8. **站点**：`kiln site` 把整门课渲染进 `site/`（405 页、两种语言、一个搜索索引）；它先渲染到
    旁边的临时目录、全部写成后才替换 `site/`，所以删掉/改名的页面不会继续发布，失败的构建也不会
    留下半更新的一棵树。
    `cargo xtask ci` 跑的 `kiln site --check` 会渲染到一个临时目录再删掉，并检查**生成页面的每个
@@ -115,12 +115,18 @@
   就会失败，kiln 会正确标注"是网络不是步骤"。修法是在该项目的树上跑一次 `cargo fetch`
   （`lakelet` 的树在 `app/lakelet`，或从 `rebuild-patches` 的 scratch 里取），把 lockfile 里每个
   包都拉进 `~/.cargo`。
+- **不要忘记新依赖刷新 index 后要补全离线缓存。** 2026-12-15 实测：T14 `plug` 引入 `wasmi 2.0.6`
+  时一次 `cargo fetch` 刷新了 crates.io index，`serde 1.0.230` 被选中而 `serde_derive 1.0.230`
+  没进 `~/.cargo`，离线 CI 于是从 `mailer` 第一步就解析失败。修法是在临时 crate 里钉
+  `serde = { version = "=1.0.230", features = ["derive"] }` 再 `cargo fetch`，然后重跑；
+  maintenance 的经验是**新 crate 进树后先确认整个 lockfile 的包都已在缓存**。
 
 ## 4. 成本
 
 一次 `cargo xtask ci` 在 M0 收尾时是 **486 s**（22 步）；现在它逐条走完十四条 track 的 187 步
-（`selftest` 会重新构建每一步的脚手架与参考解），同一台机器上九
-条 track 的四次实测是 **1 小时 33 分、2 小时 20 分、2 小时 45 分、50 分钟**（离线、复用 land 的 `target/`）——
+（`selftest` 会重新构建每一步的脚手架与参考解），同一台机器上近期实测是 **50、46、54、59、65、70、
+85、86 分钟**（离线、复用 land 的 `target/`；早期九条 track 的三次实测是 1 小时 33 分、2 小时 20 分、
+2 小时 45 分）——
 `xtask ci` 不记录分项耗时，所以**别把某一次的分段数字当事实**（早期日志里"jobq ≈30 分、lakelet ≈50 分"
 是从沙箱文件时间戳推断的，后来被 50 分钟的整轮推翻）；已知的影响因素是机器当时的负载，以及自上次
 land 缓存预热以来课程内容变了多少（mutants/coverage 的编译对 land 缓存是增量的）。CI 每次 push 都跑。年度维护真正花时间的是三件慢活：`verify --slow`、`links --external`、

@@ -14,7 +14,7 @@
  /// One document's entry in a term's posting list.
  #[derive(Debug, Clone, PartialEq, Eq)]
  pub struct Posting {
-@@ -21,64 +21,107 @@
+@@ -21,69 +21,123 @@
  
  /// The inverted index: term to posting list, with each document's token count.
  #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -136,5 +136,23 @@
 +            }
 +        }
 +        self.lengths.insert(doc, length);
+     }
+     /// Remove every posting for `doc` and its length, answering whether it was present.
+     pub fn remove_document(&mut self, doc: u64) -> bool {
+-        let _ = doc;
+-        todo!("drop the document's postings and length")
++        let mut removed = false;
++        for list in self.postings.values_mut() {
++            let before = list.len();
++            list.retain(|posting| posting.doc != doc);
++            if list.len() != before {
++                removed = true;
++            }
++        }
++        self.postings.retain(|_, list| !list.is_empty());
++        if self.lengths.remove(&doc).is_some() {
++            removed = true;
++        }
++        removed
      }
  }

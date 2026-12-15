@@ -1,6 +1,6 @@
 //! What `search/1.6-segment-merge` has to be true about.
 
-use search::index::Index;
+use search::index::{Index, Posting};
 use search::segment::{MAX_SEGMENTS, Segments};
 
 fn segment(docs: &[(u64, &str)]) -> Index {
@@ -59,6 +59,77 @@ fn merge_folds_every_segment_into_one_and_preserves_the_answers() {
     assert!(!segments.needs_merge());
     assert_eq!(segments.search("a"), before_a);
     assert_eq!(segments.search("b"), before_b);
+}
+
+#[test]
+fn merge_preserves_positions_and_document_lengths() {
+    let mut segments = Segments::new();
+    segments.push(segment(&[(1, "a b a"), (4, "a b")]));
+    segments.push(segment(&[(2, "a a"), (3, "b a")]));
+    assert_eq!(segments.merge(), 2);
+    let merged = &segments.segments()[0];
+    assert_eq!(
+        merged.postings("a"),
+        [
+            Posting {
+                doc: 1,
+                positions: vec![0, 2],
+            },
+            Posting {
+                doc: 2,
+                positions: vec![0, 1],
+            },
+            Posting {
+                doc: 3,
+                positions: vec![1],
+            },
+            Posting {
+                doc: 4,
+                positions: vec![0],
+            },
+        ]
+    );
+    assert_eq!(
+        merged.postings("b"),
+        [
+            Posting {
+                doc: 1,
+                positions: vec![1],
+            },
+            Posting {
+                doc: 3,
+                positions: vec![0],
+            },
+            Posting {
+                doc: 4,
+                positions: vec![1],
+            },
+        ]
+    );
+    assert_eq!(merged.doc_length(1), Some(3));
+    assert_eq!(merged.doc_length(2), Some(2));
+    assert_eq!(merged.doc_length(3), Some(2));
+    assert_eq!(merged.doc_length(4), Some(2));
+}
+
+#[test]
+fn a_document_present_in_two_segments_is_taken_from_the_latest() {
+    let mut segments = Segments::new();
+    segments.push(segment(&[(1, "a b a")]));
+    segments.push(segment(&[(1, "c a")]));
+    assert_eq!(segments.merge(), 2);
+    let merged = &segments.segments()[0];
+    assert_eq!(
+        merged.postings("a"),
+        [Posting {
+            doc: 1,
+            positions: vec![1],
+        }]
+    );
+    assert!(merged.postings("b").is_empty());
+    assert_eq!(merged.doc_length(1), Some(2));
+    assert!(segments.search("b").is_empty());
+    assert_eq!(segments.search("c"), [1]);
 }
 
 #[test]

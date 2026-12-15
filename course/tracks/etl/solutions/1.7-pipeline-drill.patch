@@ -94,3 +94,101 @@
 +        swapped,
 +    }
  }
+--- a/docs/pipeline.md
++++ b/docs/pipeline.md
+@@ -1,7 +1,40 @@
+ # Pipelines: the watermark, the idempotent load, the checkpoint and the backfill
+ 
+-<!-- TODO: write this page — the step's spec reads its headings and terms, and the
+-`links` gate checks its targets. Replace the placeholder with real relative links to the
+-project files it describes. -->
++This page is the design half of `etl/1.7-pipeline-drill`; its companion is
++[the runbook](runbook.md). An ETL job has to survive three things
++that are normal in production: bad rows, late rows, and a crash in the middle of a load. Four
++decisions make it safe to rerun.
+ 
+-[TODO](TODO)
++## The watermark and lateness
++
++Event time is not arrival order. Records arrive by source offset, but their event time may be
++arbitrary; tumbling windows of `window_size` units start at `event_time - event_time %
++window_size`. The **watermark** ([`watermark.rs`](../src/watermark.rs)) is the highest event time seen so far minus the allowed lateness
++(`allowed_lateness`); a record whose event time is below the watermark is late — counted in
++`late` and left out of the windows — while a record exactly on the watermark is still on time.
++Windows are emitted sorted by key and start so two runs are comparable. Rows that fail the
++cleaning rules (an empty key or a negative value) are not silently dropped: they go to the dead letter list with their source offset and a reason.
++
++## The idempotent load
++
++The **sink** is a table keyed by `(key, window start)`. Loading a window is an upsert: a new pair
++is inserted, a changed value is updated, and a value that is already stored is left alone and
++reported as neither. The row key is the record's identity; replaying a page or retrying a failed
++load therefore leaves the table identical.
++
++## The checkpoint
++
++A **checkpoint** ([`checkpoint.rs`](../src/checkpoint.rs)) is one pair: the source offset
++already processed and the sink state at that offset. It is saved after the page's windows have been loaded. On restart the sink is restored
++from the checkpoint and processing resumes after its offset; replaying the in-flight page is
++safe because the load is idempotent. Saving the offset before the load, or the sink without the
++offset, breaks the pair — one loses rows, the other repeats them.
++
++## The backfill
++
++Changing a transformation needs history reprocessed without breaking the live table.
++**Backfill** ([`backfill.rs`](../src/backfill.rs)) selects a source offset range (`from..=to`, inclusive), runs the same clean and
++aggregate over it into a shadow sink, and validates the shadow's row count against the expected
++count. Only when validation passes does the shadow replace the live table; a mismatch leaves
++live untouched and reports `ValidationFailed`. Repeating the same backfill produces the same
++shadow and the same swap.
+--- a/docs/runbook.md
++++ b/docs/runbook.md
+@@ -1,7 +1,44 @@
+ # ETL runbook: page, checkpoint, resume, and backfill
+ 
+-<!-- TODO: write this page — the step's spec reads its headings and terms, and the
+-`links` gate checks its targets. Replace the placeholder with real relative links to the
+-project files it describes. -->
++This is the runbook half of `etl/1.7-pipeline-drill`; [the design page](pipeline.md) states the
++four decisions. A pipeline recovery is not finished when
++the process starts again; it is finished when the sink matches a clean run, the checkpoint
++offset is the last processed source offset, and the backfill has swapped with evidence.
+ 
+-[TODO](TODO)
++## The drill
++
++1. Read a page of input records after the source offset (never past zero pages: `page_size` at
++   least one).
++2. Clean the page: normalize keys, send empty keys and negative values to the dead letter list
++   with their offsets.
++3. Aggregate the clean events by key and event-time window, tracking the watermark (highest
++   event time minus allowed lateness) and counting late records.
++4. Load the windows idempotently into the sink, then save the checkpoint — the new offset and
++   the sink state together.
++5. On a crash: discard the in-memory sink, resume from the checkpoint (restore the sink, get the
++   offset), rebuild the already-clean prefix from the rewindable source, and replay the next
++   page. Replaying an in-flight page must change nothing.
++6. Backfill the full source range into a shadow sink ([`drill.rs`](../src/drill.rs) runs the
++drill); swap only when its row count equals the
++   expected row count.
++
++## What to check
++
++- `late` equals the count of events below the watermark; the late count is the same with and
++  without a crash.
++- `rows` after resume equals the uninterrupted run's rows; `resumed_rows` is what the checkpoint
++  restored at the crash point.
++- `checkpoint_offset` equals the last processed source offset; a checkpoint saved before the
++  load is a bug, not a choice.
++- `backfill_rows` equals `rows`, and `swapped` is true; a validation mismatch leaves the live
++  sink untouched.
++- Dead letter rows carry their source offset and reason.
++
++## When to stop
++
++- Backfill validation fails: do not swap, inspect the range and the cleaning rules first.
++- The dead letter rate jumps: stop the pipeline and look at the bad rows before draining more.
++- The source offset stops advancing on a non-empty page: stop instead of looping on the same
++  checkpoint.
++- A crash happened and no checkpoint was saved: the sink state is not trustworthy; restart from
++  the last good offset, not from the partial sink.

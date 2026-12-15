@@ -78,7 +78,15 @@ impl Registry {
         manifest: Manifest,
         candidate: Result<Plugin, String>,
     ) -> Result<(), RegistryError> {
-        self.replace(manifest, candidate)
+        if manifest.abi != self.abi {
+            return Err(RegistryError::IncompatibleAbi {
+                expected: self.abi,
+                found: manifest.abi,
+            });
+        }
+        let plugin = candidate.map_err(RegistryError::LoadFailed)?;
+        self.active = Some((manifest, plugin));
+        Ok(())
     }
 
     /// Reload the active plugin with the same swap-after-load rule.
@@ -87,14 +95,6 @@ impl Registry {
     ///
     /// The same as [`Registry::load`]; the old plugin stays active on any error.
     pub fn reload(
-        &mut self,
-        manifest: Manifest,
-        candidate: Result<Plugin, String>,
-    ) -> Result<(), RegistryError> {
-        self.replace(manifest, candidate)
-    }
-
-    fn replace(
         &mut self,
         manifest: Manifest,
         candidate: Result<Plugin, String>,
