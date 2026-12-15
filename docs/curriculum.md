@@ -310,6 +310,19 @@ requires = ["async/graceful-shutdown@apply", "db/atomic-claim@apply"]
 | `etl/pipeline` | — | — | T13·1.7 | — |
 | `etl/drill` | — | — | — | T13·1.7 |
 
+### 3.17 Wasm 插件宿主
+
+| 能力 | aware | apply | design | operate |
+| --- | --- | --- | --- | --- |
+| `wasm/embedding` | — | T14·1.1 | — | — |
+| `wasm/host-abi` | — | T14·1.2 | — | — |
+| `wasm/fuel` | — | T14·1.3 | — | — |
+| `wasm/limits` | — | T14·1.4 | — | — |
+| `wasm/capability-deny` | — | T14·1.5 | — | — |
+| `wasm/hot-reload` | — | T14·1.6 | — | — |
+| `wasm/plugins` | — | — | T14·1.7 | — |
+| `wasm/plugin-drill` | — | — | — | T14·1.7 |
+
 **这张表就是「不重复」的证明**：一个能力在四个深度上各只出现一次，跨 track 只是换项目、换难度、换失败模式。
 
 ## 4. 去重实例：同一能力的四次出现
@@ -373,6 +386,7 @@ flowchart TD
     T10 --> T11["T11 search 倒排索引搜索引擎（8 步，中高）"]
     T11 --> T12["T12 repl 主从复制与故障转移（7 步，中高）"]
     T12 --> T13["T13 etl 批处理与流式 ETL（7 步，中高）"]
+    T13 --> T14["T14 plug Wasm 插件宿主（7 步，中高）"]
     P["probe + drill 库（间隔重复）"] -.-> T1
     P -.-> T3
     P -.-> T4
@@ -396,6 +410,7 @@ probe/drill 与 track 解耦：任何深度都可以被抽查。
 | T11 `search` | T1 的文本与集合习惯 | 分词、倒排索引、查询语言、BM25、增量段、段合并、分片、相关性评测 | 8 teach |
 | T12 `repl` | T7 的日志与偏移习惯 | WAL 重放、副本应用与 lag、同步/异步确认、read-your-writes、提升与栅栏、重新同步、故障转移演练 | 7 teach |
 | T13 `etl` | T1 的读写与 T4 的批流直觉 | 源偏移分页、清洗与死信、事件时间水位线、幂等装载、检查点、回填、流水线演练 | 7 teach |
+| T14 `plug` | T1 的类型化错误与 T8 的契约习惯 | 模块嵌入、线性内存 ABI、燃料预算、资源上限、默认拒绝的能力清单、热重载、插件演练 | 7 teach |
 
 ## 6. T1 `mailer`：邮件订阅微服务（22 步，**已交付**）
 
@@ -729,16 +744,33 @@ origin 分布：**11 teach + 1 transfer（3.1）+ 14 deepen**；`exit` 能力见
 | 1.6 | 回填写影子表，校验通过才切换 | `etl/backfill@apply` | 范围含端点；行数不符保留 live；重跑幂等 |
 | 1.7 | 流水线设计与演练：崩溃续跑、回填切换 | `etl/pipeline@design`、`etl/drill@operate` | 演练：分页、崩溃恢复、迟到计数、回填切换；设计页与 runbook 页 |
 
-## 19. probe 与 drill 库
+## 19. T14 `plug`：Wasm 插件宿主（7 步，已交付）
+
+题材：用 `wasmi` 解释器把 WebAssembly 模块嵌进 Rust 宿主：编译并实例化模块、按 i32 导出调用、把
+线性内存当 ABI 并检查每个指针与长度、用燃料把死循环变成有界错误、用 StoreLimits 封住内存增长、
+用默认拒绝的 Linker 白名单只暴露声明的宿主导入、最后在注册表里做一次原子热重载与插件演练。
+没有 WASI、没有网络、没有线程：所有 WAT 夹具都在测试文件里，燃料、越界与重载都能确定性地复现。
+
+| # | 步骤 | teaches | 过关条件（要点） |
+| --- | --- | --- | --- |
+| 1.1 | 模块进 Store，导出函数就是一次调用 | `wasm/embedding@apply` | WAT 编译、实例化、i32 参数与结果；缺导出/错签名/陷阱都是类型化错误 |
+| 1.2 | 线性内存是 ABI，指针必须带长度 | `wasm/host-abi@apply` | 宿主写输入、读 emit 输出；越界与负指针被拒；输入超内存报错 |
+| 1.3 | 燃料把死循环变成有界错误 | `wasm/fuel@apply` | OutOfFuel 与普通陷阱可分；同一次调用燃料可复现；预算耗尽前正常返回 |
+| 1.4 | 上限在插件拖垮宿主之前封住增长 | `wasm/limits@apply` | memory.grow 超限返回 −1；上限内增长成功；实例化超限失败 |
+| 1.5 | 宿主只暴露白名单里的导入 | `wasm/capability-deny@apply` | 未声明/未知导入在实例化前被拒；已知且允许的导入可调用并记录 |
+| 1.6 | 新插件加载成功后才替换旧的 | `wasm/hot-reload@apply` | ABI 不符被拒；加载失败保留旧插件；重载成功切到新行为且状态重置 |
+| 1.7 | 插件演练：陷阱、拒绝、上限、燃料与重载 | `wasm/plugins@design`、`wasm/plugin-drill@operate` | 演练报告每项观测；设计页与 runbook 页 |
+
+## 20. probe 与 drill 库
 
 - **probe**（3–10 分钟）：每个 (能力, 深度) 格位一个抽查题，用于 `kiln review --due` 的间隔重复，也用于 `kiln plan --fast` 的免修证明。
-  台账现在有 160 个能力、199 个格位，其中 123 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
-  （现有 151 道，T1–T13 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
+  台账现在有 168 个能力、207 个格位，其中 129 个是 `apply`——这是笔真实成本，所以**`apply` 格位全部有题
+  （现有 157 道，T1–T14 已全部落地）**，`aware` 级不单独出题（它本来就只有一步、且在后续步骤里反复用到）；
   `design`/`operate` 格位只在有值得重写的判断时出题，`kiln probe --check` 的覆盖率只强制 `apply`。
 - **drill**：纯机制训练（取消安全、`Pin`、`Buf`/`Bytes`、`dyn` 兼容性、迭代器适配器），按需插在 track 里；
   每个 drill 独立、可在 15 分钟内完成，不进任何项目。
 
-## 20. 课程如何组装（给未来的作者/翻译者）
+## 21. 课程如何组装（给未来的作者/翻译者）
 
 1. 新 track 的起点是**能力缺口**：先看台账缺什么深度，再设计项目，而不是先想项目
    （T1 是已交付的参考实现：[t1-mailer.md](t1-mailer.md) §5 列了可以照抄的模式）。

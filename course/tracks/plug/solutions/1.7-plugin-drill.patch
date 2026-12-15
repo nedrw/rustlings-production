@@ -1,0 +1,166 @@
+--- a/src/drill.rs
++++ b/src/drill.rs
+@@ -9,9 +9,11 @@
+ //! wrong ABI version is refused. The design page `docs/plugins.md` states the boundary and the
+ //! contract; the runbook `docs/runbook.md` is the checklist for loading and reloading plugins.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use crate::abi;
++use crate::capability::{CapabilityError, Sandbox};
++use crate::fuel::{self, FuelError};
++use crate::limits::LimitedPlugin;
++use crate::registry::{Manifest, Registry, RegistryError};
+ 
+ /// What the drill observed.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -40,8 +42,147 @@
+     pub abi_echo: Vec<u8>,
+ }
+ 
++const CALC_V1: &str = r#"
++    (module
++        (func (export "add") (param i32 i32) (result i32)
++            local.get 0
++            local.get 1
++            i32.add))
++"#;
++
++const CALC_V2: &str = r#"
++    (module
++        (func (export "add") (param i32 i32) (result i32)
++            local.get 0
++            local.get 1
++            i32.add
++            i32.const 1
++            i32.add))
++"#;
++
++const DENY: &str = r#"
++    (module
++        (import "env" "secret" (func $secret (param i32)))
++        (func (export "poke")
++            (call $secret (i32.const 1))))
++"#;
++
++const LOG: &str = r#"
++    (module
++        (import "env" "log" (func $log (param i32)))
++        (func (export "record")
++            (call $log (i32.const 7))))
++"#;
++
++const ECHO: &str = r#"
++    (module
++        (import "env" "emit" (func $emit (param i32 i32)))
++        (memory (export "memory") 1)
++        (func (export "transform") (param $ptr i32) (param $len i32) (result i32)
++            (i32.store8
++                (i32.const 32)
++                (i32.add (i32.load8_u (local.get $ptr)) (i32.const 1)))
++            (call $emit (i32.const 32) (i32.const 1))
++            (i32.const 1)))
++"#;
++
++const SPIN: &str = r#"
++    (module
++        (func (export "spin")
++            (loop $again
++                (br $again))))
++"#;
++
++const TRAP: &str = r#"
++    (module
++        (func (export "boom")
++            unreachable))
++"#;
++
++const GROW: &str = r#"
++    (module
++        (memory (export "memory") 1)
++        (func (export "grow") (param i32) (result i32)
++            (memory.grow (local.get 0)))
++        (func (export "size") (result i32)
++            (memory.size)))
++"#;
++
++fn first_result(result: Result<Vec<i32>, impl std::fmt::Debug>) -> i32 {
++    result
++        .ok()
++        .and_then(|values| values.first().copied())
++        .unwrap_or(-1)
++}
++
+ /// Run the scripted plugin drill with its built-in WAT fixtures.
+ #[must_use]
+ pub fn run() -> Report {
+-    todo!("run the registry reload, sandbox deny/log, memory ABI, fuel, trap, and limit scenarios")
++    let mut registry = Registry::new(1);
++    let mut sum = -1;
++    let mut reloaded = -1;
++    let manifest = Manifest {
++        name: "calculator".to_owned(),
++        abi: 1,
++    };
++    if registry.load(manifest.clone(), CALC_V1).is_ok() {
++        sum = first_result(registry.call("add", &[2, 3]));
++    }
++    if registry.reload(manifest.clone(), CALC_V2).is_ok() {
++        reloaded = first_result(registry.call("add", &[2, 3]));
++    }
++    let failed = registry.reload(manifest, "not wasm");
++    let reload_preserved = matches!(failed, Err(RegistryError::Compile(_)))
++        && registry.call("add", &[2, 3]) == Ok(vec![6]);
++
++    let abi_rejected = matches!(
++        Registry::new(1).load(
++            Manifest {
++                name: "wrong".to_owned(),
++                abi: 2,
++            },
++            CALC_V1,
++        ),
++        Err(RegistryError::IncompatibleAbi {
++            expected: 1,
++            found: 2,
++        })
++    );
++
++    let denied = matches!(
++        Sandbox::load(DENY, &["log"]),
++        Err(CapabilityError::Denied { .. })
++    );
++    let mut logged = -1;
++    if let Ok(mut sandbox) = Sandbox::load(LOG, &["log"]) {
++        let _ = sandbox.call("record", &[]);
++        logged = sandbox.logs().last().copied().unwrap_or(-1);
++    }
++
++    let abi_echo = abi::run(ECHO, &[41]).unwrap_or_default();
++    let out_of_fuel = matches!(fuel::run(SPIN, "spin", &[], 100), Err(FuelError::OutOfFuel));
++    let trapped = matches!(fuel::run(TRAP, "boom", &[], 1_000), Err(FuelError::Trap(_)));
++
++    let mut growth_refused = false;
++    let mut pages = -1;
++    if let Ok(mut limited) = LimitedPlugin::load(GROW, 2 * 65_536) {
++        let first = first_result(limited.call("grow", &[1]));
++        let second = first_result(limited.call("grow", &[1]));
++        growth_refused = first == 1 && second == -1;
++        pages = first_result(limited.call("size", &[]));
++    }
++
++    Report {
++        sum,
++        reloaded,
++        logged,
++        pages,
++        reload_preserved,
++        denied,
++        out_of_fuel,
++        growth_refused,
++        abi_rejected,
++        trapped,
++        abi_echo,
++    }
+ }

@@ -1,0 +1,65 @@
+--- /dev/null
++++ b/src/fuel.rs
+@@ -0,0 +1,52 @@
++//! Fuel: a deterministic execution budget, and an infinite loop that becomes a typed error.
++//!
++//! `plug/1.3-fuel` gives the host a bound on guest work. With `Config::consume_fuel(true)` the
++//! store charges fuel per instruction; the host sets a budget before the call and reads what is
++//! left after it. A call that runs out of fuel traps with `OutOfFuel`, which the host turns into
++//! [`FuelError::OutOfFuel`] instead of mistaking it for a generic trap. The budget is
++//! deterministic: the same module and arguments with the same budget consume the same amount.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// What went wrong while running a budgeted call.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum FuelError {
++    /// The module did not compile.
++    Compile(String),
++    /// The module did not instantiate.
++    Instantiate(String),
++    /// The requested export is missing.
++    MissingExport(String),
++    /// The export is not an all-i32 function of this arity.
++    BadSignature(String),
++    /// The call ran out of fuel before returning.
++    OutOfFuel,
++    /// The call trapped for another reason.
++    Trap(String),
++}
++
++/// What a budgeted call produced.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct FuelReport {
++    /// The function's i32 results.
++    pub results: Vec<i32>,
++    /// Fuel left in the store after the call.
++    pub fuel_left: u64,
++    /// Fuel consumed by the call (`budget - fuel_left`).
++    pub fuel_used: u64,
++}
++
++/// Run `export` in `wat` with `args` under a fresh fuel budget of `fuel`.
++///
++/// # Errors
++///
++/// [`FuelError::OutOfFuel`] when the budget runs out, plus the compile/instantiate/signature and
++/// generic trap variants.
++pub fn run(wat: &str, export: &str, args: &[i32], fuel: u64) -> Result<FuelReport, FuelError> {
++    let _ = (wat, export, args, fuel);
++    todo!(
++        "enable fuel, set the budget, call the export, and distinguish OutOfFuel from other traps"
++    )
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -16,6 +16,7 @@
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
+ pub mod abi;
++pub mod fuel;
+ // kiln:scaffold:end
+ 
+ /// What went wrong while compiling, instantiating, or calling a plugin.

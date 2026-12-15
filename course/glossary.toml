@@ -548,3 +548,19 @@ note = "reprocess historical data into a shadow table before swapping it in"
 [terms."checkpoint"]
 zh-Hans = "检查点"
 note = "the saved pair of source offset and sink state"
+
+[terms."plugin"]
+zh-Hans = "插件"
+note = "a guest module loaded and called by the host"
+
+[terms."sandbox"]
+zh-Hans = "沙箱"
+note = "the isolation boundary a plugin runs inside"
+
+[terms."fuel"]
+zh-Hans = "燃料"
+note = "wasmi's deterministic execution budget, consumed per instruction"
+
+[terms."linear memory"]
+zh-Hans = "线性内存"
+note = "a WebAssembly module's exported byte array addressed by i32 pointers"

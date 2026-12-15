@@ -1,0 +1,95 @@
+--- a/src/registry.rs
++++ b/src/registry.rs
+@@ -8,9 +8,7 @@
+ //! one (fresh instance state, as a reload starts a new guest); if anything fails — wrong ABI,
+ //! bad module, missing import — the old plugin stays active and still answers calls.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use crate::{Plugin, PluginError};
+ 
+ /// What a plugin declares about itself.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -47,14 +45,16 @@
+ 
+ /// One active plugin, addressed by its manifest.
+ #[derive(Debug)]
+-pub struct Registry;
++pub struct Registry {
++    abi: u32,
++    active: Option<(Manifest, Plugin)>,
++}
+ 
+ impl Registry {
+     /// A registry whose host ABI version is `abi`, with no active plugin.
+     #[must_use]
+     pub fn new(abi: u32) -> Self {
+-        let _ = abi;
+-        Self
++        Self { abi, active: None }
+     }
+ 
+     /// Load the first plugin (or replace the active one) after checking its ABI version.
+@@ -64,8 +64,7 @@
+     /// [`RegistryError::IncompatibleAbi`] for a mismatched manifest, plus compile and
+     /// instantiate failures; on an error the active plugin does not change.
+     pub fn load(&mut self, manifest: Manifest, wat: &str) -> Result<(), RegistryError> {
+-        let _ = (manifest, wat);
+-        todo!("check the ABI, compile and instantiate before replacing the active plugin")
++        self.replace(manifest, wat)
+     }
+ 
+     /// Reload: build the new plugin first and swap it in only when it is ready.
+@@ -74,23 +73,46 @@
+     ///
+     /// The same errors as [`Registry::load`]; on failure the previous plugin stays active.
+     pub fn reload(&mut self, manifest: Manifest, wat: &str) -> Result<(), RegistryError> {
+-        let _ = (manifest, wat);
+-        todo!("build the replacement first and keep the old plugin on any failure")
++        self.replace(manifest, wat)
+     }
+ 
++    fn replace(&mut self, manifest: Manifest, wat: &str) -> Result<(), RegistryError> {
++        if manifest.abi != self.abi {
++            return Err(RegistryError::IncompatibleAbi {
++                expected: self.abi,
++                found: manifest.abi,
++            });
++        }
++        let plugin = Plugin::load(wat).map_err(map_plugin)?;
++        self.active = Some((manifest, plugin));
++        Ok(())
++    }
++
+     /// Call an exported all-i32 function on the active plugin.
+     ///
+     /// # Errors
+     ///
+     /// [`RegistryError::NotLoaded`] when there is no active plugin, plus the call errors.
+     pub fn call(&mut self, export: &str, args: &[i32]) -> Result<Vec<i32>, RegistryError> {
+-        let _ = (export, args);
+-        todo!("call the active plugin or answer NotLoaded")
++        let Some((_, plugin)) = self.active.as_mut() else {
++            return Err(RegistryError::NotLoaded);
++        };
++        plugin.call(export, args).map_err(map_plugin)
+     }
+ 
+     /// The manifest of the active plugin, if any.
+     #[must_use]
+     pub fn active(&self) -> Option<&Manifest> {
+-        todo!("the active plugin's manifest")
++        self.active.as_ref().map(|(manifest, _)| manifest)
+     }
+ }
++
++fn map_plugin(error: PluginError) -> RegistryError {
++    match error {
++        PluginError::Compile(message) => RegistryError::Compile(message),
++        PluginError::Instantiate(message) => RegistryError::Instantiate(message),
++        PluginError::MissingExport(name) => RegistryError::MissingExport(name),
++        PluginError::BadSignature(name) => RegistryError::BadSignature(name),
++        PluginError::Trap(message) => RegistryError::Trap(message),
++    }
++}

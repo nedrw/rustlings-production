@@ -1,0 +1,75 @@
+--- a/src/fuel.rs
++++ b/src/fuel.rs
+@@ -6,9 +6,7 @@
+ //! [`FuelError::OutOfFuel`] instead of mistaking it for a generic trap. The budget is
+ //! deterministic: the same module and arguments with the same budget consume the same amount.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use wasmi::{Config, Engine, Linker, Module, Store, TrapCode, Val, ValType};
+ 
+ /// What went wrong while running a budgeted call.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -45,8 +43,57 @@
+ /// [`FuelError::OutOfFuel`] when the budget runs out, plus the compile/instantiate/signature and
+ /// generic trap variants.
+ pub fn run(wat: &str, export: &str, args: &[i32], fuel: u64) -> Result<FuelReport, FuelError> {
+-    let _ = (wat, export, args, fuel);
+-    todo!(
+-        "enable fuel, set the budget, call the export, and distinguish OutOfFuel from other traps"
+-    )
++    let mut config = Config::default();
++    config.consume_fuel(true);
++    let engine = Engine::new(&config);
++    let module =
++        Module::new(&engine, wat).map_err(|error| FuelError::Compile(error.to_string()))?;
++    let mut store = Store::new(&engine, ());
++    store
++        .set_fuel(fuel)
++        .map_err(|error| FuelError::Trap(error.to_string()))?;
++    let linker = <Linker<()>>::new(&engine);
++    let instance = linker
++        .instantiate_and_start(&mut store, &module)
++        .map_err(|error| FuelError::Instantiate(error.to_string()))?;
++    let function = instance
++        .get_func(&store, export)
++        .ok_or_else(|| FuelError::MissingExport(export.to_owned()))?;
++    let kind = function.ty(&store);
++    if kind.params().len() != args.len()
++        || kind
++            .params()
++            .iter()
++            .any(|parameter| *parameter != ValType::I32)
++        || kind.results().iter().any(|result| *result != ValType::I32)
++    {
++        return Err(FuelError::BadSignature(export.to_owned()));
++    }
++    let params: Vec<Val> = args.iter().map(|value| Val::I32(*value)).collect();
++    let mut results: Vec<Val> = kind.results().iter().map(|_| Val::I32(0)).collect();
++    match function.call(&mut store, &params, &mut results) {
++        Ok(()) => {
++            let fuel_left = store
++                .get_fuel()
++                .map_err(|error| FuelError::Trap(error.to_string()))?;
++            Ok(FuelReport {
++                results: results
++                    .into_iter()
++                    .map(|value| match value {
++                        Val::I32(inner) => inner,
++                        _ => 0,
++                    })
++                    .collect(),
++                fuel_left,
++                fuel_used: fuel.saturating_sub(fuel_left),
++            })
++        }
++        Err(error) => {
++            if error.as_trap_code() == Some(TrapCode::OutOfFuel) {
++                Err(FuelError::OutOfFuel)
++            } else {
++                Err(FuelError::Trap(error.to_string()))
++            }
++        }
++    }
+ }

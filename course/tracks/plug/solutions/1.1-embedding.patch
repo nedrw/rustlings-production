@@ -1,0 +1,83 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -4,6 +4,8 @@
+ //! The guest runs in an interpreter (`wasmi`); the host exposes only the imports on its allow-list
+ //! and every failure is a typed error.
+ 
++use wasmi::{Engine, Instance, Linker, Module, Store, Val, ValType};
++
+ /// The version of the service.
+ #[must_use]
+ pub fn version() -> &'static str {
+@@ -31,9 +33,17 @@
+ }
+ 
+ /// A loaded plugin: a `wasmi` store and the instance running inside it.
+-#[derive(Debug)]
+-pub struct Plugin;
++pub struct Plugin {
++    store: Store<()>,
++    instance: Instance,
++}
+ 
++impl std::fmt::Debug for Plugin {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        formatter.debug_struct("Plugin").finish_non_exhaustive()
++    }
++}
++
+ impl Plugin {
+     /// Compile and instantiate a WAT module that imports nothing.
+     ///
+@@ -42,8 +52,15 @@
+     /// [`PluginError::Compile`] for a module that does not parse or validate,
+     /// [`PluginError::Instantiate`] for an unresolved import or a failing start function.
+     pub fn load(wat: &str) -> Result<Self, PluginError> {
+-        let _ = wat;
+-        todo!("compile the module, create a Store and Linker, instantiate it, and keep both")
++        let engine = Engine::default();
++        let module =
++            Module::new(&engine, wat).map_err(|error| PluginError::Compile(error.to_string()))?;
++        let mut store = Store::new(&engine, ());
++        let linker = <Linker<()>>::new(&engine);
++        let instance = linker
++            .instantiate_and_start(&mut store, &module)
++            .map_err(|error| PluginError::Instantiate(error.to_string()))?;
++        Ok(Self { store, instance })
+     }
+ 
+     /// Call an exported function whose parameters and results are all i32.
+@@ -54,7 +71,31 @@
+     /// [`PluginError::BadSignature`] when it is not an all-i32 function of this arity, and
+     /// [`PluginError::Trap`] when the call traps.
+     pub fn call(&mut self, export: &str, args: &[i32]) -> Result<Vec<i32>, PluginError> {
+-        let _ = (export, args);
+-        todo!("look up the export, check its signature, call it, and collect i32 results")
++        let function = self
++            .instance
++            .get_func(&self.store, export)
++            .ok_or_else(|| PluginError::MissingExport(export.to_owned()))?;
++        let kind = function.ty(&self.store);
++        if kind.params().len() != args.len()
++            || kind
++                .params()
++                .iter()
++                .any(|parameter| *parameter != ValType::I32)
++            || kind.results().iter().any(|result| *result != ValType::I32)
++        {
++            return Err(PluginError::BadSignature(export.to_owned()));
++        }
++        let params: Vec<Val> = args.iter().map(|value| Val::I32(*value)).collect();
++        let mut results: Vec<Val> = kind.results().iter().map(|_| Val::I32(0)).collect();
++        function
++            .call(&mut self.store, &params, &mut results)
++            .map_err(|error| PluginError::Trap(error.to_string()))?;
++        Ok(results
++            .into_iter()
++            .map(|value| match value {
++                Val::I32(inner) => inner,
++                _ => 0,
++            })
++            .collect())
+     }
+ }

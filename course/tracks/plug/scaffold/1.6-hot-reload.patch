@@ -1,0 +1,109 @@
+--- /dev/null
++++ b/src/registry.rs
+@@ -0,0 +1,96 @@
++//! A hot-swappable plugin registry: one active plugin, a manifest with an ABI version, and a
++//! reload that swaps only after the new module has loaded.
++//!
++//! `plug/1.6-hot-reload` puts a lifecycle around [`crate::Plugin`]. Every plugin carries a
++//! [`Manifest`] with its name and the ABI version it was built for; the registry has one host
++//! ABI version and rejects a mismatch with `IncompatibleAbi` before touching the active plugin.
++//! `reload` builds the new plugin first: if it compiles and instantiates it replaces the active
++//! one (fresh instance state, as a reload starts a new guest); if anything fails — wrong ABI,
++//! bad module, missing import — the old plugin stays active and still answers calls.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// What a plugin declares about itself.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Manifest {
++    /// The plugin's name.
++    pub name: String,
++    /// The host ABI version the plugin was built for.
++    pub abi: u32,
++}
++
++/// What went wrong in the registry.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum RegistryError {
++    /// The plugin's ABI version does not match the host's.
++    IncompatibleAbi {
++        /// The host's ABI version.
++        expected: u32,
++        /// The manifest's ABI version.
++        found: u32,
++    },
++    /// The module did not compile.
++    Compile(String),
++    /// The module did not instantiate.
++    Instantiate(String),
++    /// The requested export is missing.
++    MissingExport(String),
++    /// The export is not an all-i32 function of this arity.
++    BadSignature(String),
++    /// The call trapped.
++    Trap(String),
++    /// A call arrived before any plugin was loaded.
++    NotLoaded,
++}
++
++/// One active plugin, addressed by its manifest.
++#[derive(Debug)]
++pub struct Registry;
++
++impl Registry {
++    /// A registry whose host ABI version is `abi`, with no active plugin.
++    #[must_use]
++    pub fn new(abi: u32) -> Self {
++        let _ = abi;
++        Self
++    }
++
++    /// Load the first plugin (or replace the active one) after checking its ABI version.
++    ///
++    /// # Errors
++    ///
++    /// [`RegistryError::IncompatibleAbi`] for a mismatched manifest, plus compile and
++    /// instantiate failures; on an error the active plugin does not change.
++    pub fn load(&mut self, manifest: Manifest, wat: &str) -> Result<(), RegistryError> {
++        let _ = (manifest, wat);
++        todo!("check the ABI, compile and instantiate before replacing the active plugin")
++    }
++
++    /// Reload: build the new plugin first and swap it in only when it is ready.
++    ///
++    /// # Errors
++    ///
++    /// The same errors as [`Registry::load`]; on failure the previous plugin stays active.
++    pub fn reload(&mut self, manifest: Manifest, wat: &str) -> Result<(), RegistryError> {
++        let _ = (manifest, wat);
++        todo!("build the replacement first and keep the old plugin on any failure")
++    }
++
++    /// Call an exported all-i32 function on the active plugin.
++    ///
++    /// # Errors
++    ///
++    /// [`RegistryError::NotLoaded`] when there is no active plugin, plus the call errors.
++    pub fn call(&mut self, export: &str, args: &[i32]) -> Result<Vec<i32>, RegistryError> {
++        let _ = (export, args);
++        todo!("call the active plugin or answer NotLoaded")
++    }
++
++    /// The manifest of the active plugin, if any.
++    #[must_use]
++    pub fn active(&self) -> Option<&Manifest> {
++        todo!("the active plugin's manifest")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -19,6 +19,7 @@
+ pub mod capability;
+ pub mod fuel;
+ pub mod limits;
++pub mod registry;
+ // kiln:scaffold:end
+ 
+ /// What went wrong while compiling, instantiating, or calling a plugin.

@@ -1,0 +1,165 @@
+--- /dev/null
++++ b/src/drill.rs
+@@ -0,0 +1,47 @@
++//! The plugin drill: load, call, reload, deny, trap, limit, and fuel in one scripted run.
++//!
++//! `plug/1.7-plugin-drill` is the operate step that puts the earlier modules in one scenario.
++//! A calculator plugin is loaded and called (2 + 3 = 5), reloaded to a version that adds one
++//! (2 + 3 + 1 = 6), and a broken reload is refused while the old plugin keeps answering. A
++//! plugin asking for an unlisted import is denied before it runs; a plugin importing `env.log`
++//! records its value; the memory ABI echoes a byte; a spin loop runs out of fuel; `unreachable`
++//! is a typed trap; `memory.grow` beyond the cap returns -1; and loading a manifest with the
++//! wrong ABI version is refused. The design page `docs/plugins.md` states the boundary and the
++//! contract; the runbook `docs/runbook.md` is the checklist for loading and reloading plugins.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// What the drill observed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Report {
++    /// `add(2, 3)` from the first plugin version.
++    pub sum: i32,
++    /// `add(2, 3)` after the successful reload.
++    pub reloaded: i32,
++    /// The value the guest logged through `env.log`.
++    pub logged: i32,
++    /// The memory size in pages after the refused growth.
++    pub pages: i32,
++    /// Whether the failed reload kept the previous plugin active.
++    pub reload_preserved: bool,
++    /// Whether the plugin asking for an unlisted import was denied.
++    pub denied: bool,
++    /// Whether the spin loop stopped with `OutOfFuel`.
++    pub out_of_fuel: bool,
++    /// Whether the second `memory.grow` past the cap returned `-1`.
++    pub growth_refused: bool,
++    /// Whether the manifest with the wrong ABI version was refused.
++    pub abi_rejected: bool,
++    /// Whether `unreachable` came back as a typed trap.
++    pub trapped: bool,
++    /// The bytes the memory ABI echo returned.
++    pub abi_echo: Vec<u8>,
++}
++
++/// Run the scripted plugin drill with its built-in WAT fixtures.
++#[must_use]
++pub fn run() -> Report {
++    todo!("run the registry reload, sandbox deny/log, memory ABI, fuel, trap, and limit scenarios")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,6 +17,7 @@
+ // kiln:scaffold:begin
+ pub mod abi;
+ pub mod capability;
++pub mod drill;
+ pub mod fuel;
+ pub mod limits;
+ pub mod registry;
+--- /dev/null
++++ b/docs/plugins.md
+@@ -0,0 +1,56 @@
++# Plugins: the sandbox boundary, the ABI, capabilities, limits and reload
++
++This page is the design half of `plug/1.7-plugin-drill`. A plugin host is only as safe as the
++boundary it draws around guest code. Here the guest is WebAssembly run by the `wasmi`
++interpreter; the boundary has five parts.
++
++## The sandbox boundary
++
++A WebAssembly module cannot open files, sockets or clocks by itself: it starts with no ambient
++authority, only its own linear memory and the imports the host chooses to link. That default-deny
++sandbox is the whole point of a plugin system. The host compiles the module into an isolated
++store, instantiates it with a linker holding only the allowed functions, and calls exported
++functions through typed checks. A trap ends the call, not the host process.
++
++## The host ABI
++
++The boundary between host and guest is linear memory plus a small function contract. For a
++transforming plugin the contract is: export `memory` and `transform(ptr, len) -> i32`, and import
++`env.emit(ptr, len)`. The host copies the input bytes into guest memory, passes a pointer and a
++length, and reads only ranges the guest hands back through `emit`. Every pointer and length is
++bounds-checked before the host reads: a negative pointer or a range past the end of memory is a
++typed `OutOfBounds` error, never a panic. `ptr + len` is the only way to cross the boundary, so a
++bug in the guest stays a guest error.
++
++## Capabilities are a whitelist
++
++Capabilities are the host functions a plugin may call, and the rule is default-deny: every import
++in the module is inspected before instantiation. Each must be in the `env` namespace, must be a
++host function the host actually implements, and must appear in the allow-list the operator
++granted. Anything else is denied before the first instruction runs. A plugin cannot gain a
++capability by naming it; it can only use what the host registered, and the host registers only
++what the allow-list names.
++
++## Limits and fuel
++
++Two budgets bound a plugin's work. Fuel is the instruction budget: with `wasmi`'s fuel metering
++enabled, a call consumes fuel per instruction and an infinite loop stops with `OutOfFuel`, which
++the host reports separately from other traps. The budget is deterministic — the same module,
++arguments and budget consume the same fuel. Memory limits are the space budget: `StoreLimits`
++caps the store's linear memory, so `memory.grow` past the cap returns `-1` and a module asking
++for more initial memory than the cap fails to instantiate. Use both: fuel bounds time, the
++memory limit bounds footprint.
++
++## Reload and the ABI version
++
++Every plugin carries a manifest with its name and the host ABI version it was built for. The
++registry has one host ABI version and refuses a manifest with a different one (`IncompatibleAbi`)
++before looking at the module. A reload builds the new plugin first — compile, instantiate — and
++swaps it in only when it is ready, so a broken update leaves the old plugin answering calls. A
++successful reload starts a fresh guest instance: state does not carry across reloads, because
++the new module is a different program.
++
++What this model leaves out is honest: there is no WASI, no filesystem or network capability, no
++threads, and no component model; `wasmi` is an interpreter, not a JIT. The decisions that matter —
++default-deny imports, bounds-checked pointers, bounded fuel and memory, and swap-after-load —
++are the same in a `wasmtime` host; the API names differ, the boundary does not.
+--- /dev/null
++++ b/docs/runbook.md
+@@ -0,0 +1,43 @@
++# Plugin runbook: load, deny, trap, and reload without losing the old plugin
++
++This is the runbook half of `plug/1.7-plugin-drill`. A plugin change is not finished when the new
++module compiles; it is finished when the sandbox holds, the budgets are in place, and a failed
++reload has left the previous plugin serving.
++
++## The drill
++
++1. Load the plugin into the registry with a matching ABI version; call an exported function and
++   check its result.
++2. Reload to the next module: the new plugin is compiled and instantiated first, then swapped in.
++   A reload with a wrong ABI version or a bad module is refused and the old plugin stays active.
++3. Before serving a guest, inspect its imports against the allow-list; an import outside the list
++   or unknown to the host is denied before instantiation.
++4. Give the guest a fuel budget on every call and a memory limit on its store; a spin loop must
++   end as `OutOfFuel`, and a growth past the memory limit returns `-1`.
++5. Pass data across the boundary only as `(ptr, len)` pairs in linear memory, with bounds checks
++   on both sides.
++6. Treat any guest trap as a typed error: a call trapped, not the host.
++
++## What to check
++
++- `sum` is 5 from the first version and `reloaded` is 6 after the successful reload.
++- `reload_preserved` is true: the failed reload returned a compile error and the old plugin still
++  answered 6; `abi_rejected` is true for the wrong ABI version.
++- `denied` is true for the plugin asking for an unlisted capability, and `logged` is 7 for the
++  allowed import.
++- `out_of_fuel` is true for the spin loop, `trapped` is true for `unreachable`, and `pages` is 2
++  after the refused growth.
++- `abi_echo` is the one byte the memory ABI returned (41 + 1 = 42).
++
++## When to stop
++
++- A plugin asks for an authority the allow-list does not grant: stop loading it and add the
++  capability only by an explicit operator decision.
++- A reload fails: keep the old plugin active, investigate the compile error, and do not unload
++  first.
++- A guest runs out of fuel or traps: stop the call and report the error; do not raise the budget
++  until the reason is known.
++- Memory growth is refused repeatedly: check the plugin's allocation against the memory limit
++  before changing the limit.
++- An ABI version mismatch appears: stop; the plugin and host must agree on the contract before a
++  reload is attempted.

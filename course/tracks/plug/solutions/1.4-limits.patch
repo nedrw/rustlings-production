@@ -1,0 +1,91 @@
+--- a/src/limits.rs
++++ b/src/limits.rs
+@@ -5,9 +5,9 @@
+ //! cap is refused (it returns `-1`, as the WebAssembly spec says for a failed growth), and a
+ //! module that wants more initial memory than the cap cannot instantiate at all.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use wasmi::{
++    Engine, Instance, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, Val, ValType,
++};
+ 
+ /// What went wrong while loading or calling a limited plugin.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -25,9 +25,19 @@
+ }
+ 
+ /// A plugin running in a store whose memory is capped at `memory_bytes`.
+-#[derive(Debug)]
+-pub struct LimitedPlugin;
++pub struct LimitedPlugin {
++    store: Store<StoreLimits>,
++    instance: Instance,
++}
+ 
++impl std::fmt::Debug for LimitedPlugin {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        formatter
++            .debug_struct("LimitedPlugin")
++            .finish_non_exhaustive()
++    }
++}
++
+ impl LimitedPlugin {
+     /// Compile `wat` and instantiate it in a store whose memory cannot exceed `memory_bytes`.
+     ///
+@@ -36,8 +46,17 @@
+     /// [`LimitError::Compile`] for bad module text, [`LimitError::Instantiate`] when the
+     /// module's initial memory exceeds the cap or instantiation fails.
+     pub fn load(wat: &str, memory_bytes: usize) -> Result<Self, LimitError> {
+-        let _ = (wat, memory_bytes);
+-        todo!("build StoreLimits with memory_size, install the limiter, and instantiate")
++        let engine = Engine::default();
++        let module =
++            Module::new(&engine, wat).map_err(|error| LimitError::Compile(error.to_string()))?;
++        let limits = StoreLimitsBuilder::new().memory_size(memory_bytes).build();
++        let mut store = Store::new(&engine, limits);
++        store.limiter(|state| state);
++        let linker = <Linker<StoreLimits>>::new(&engine);
++        let instance = linker
++            .instantiate_and_start(&mut store, &module)
++            .map_err(|error| LimitError::Instantiate(error.to_string()))?;
++        Ok(Self { store, instance })
+     }
+ 
+     /// Call an exported all-i32 function.
+@@ -46,7 +65,31 @@
+     ///
+     /// [`LimitError::MissingExport`], [`LimitError::BadSignature`], or [`LimitError::Trap`].
+     pub fn call(&mut self, export: &str, args: &[i32]) -> Result<Vec<i32>, LimitError> {
+-        let _ = (export, args);
+-        todo!("look up the export, check the signature, call it, and map the errors")
++        let function = self
++            .instance
++            .get_func(&self.store, export)
++            .ok_or_else(|| LimitError::MissingExport(export.to_owned()))?;
++        let kind = function.ty(&self.store);
++        if kind.params().len() != args.len()
++            || kind
++                .params()
++                .iter()
++                .any(|parameter| *parameter != ValType::I32)
++            || kind.results().iter().any(|result| *result != ValType::I32)
++        {
++            return Err(LimitError::BadSignature(export.to_owned()));
++        }
++        let params: Vec<Val> = args.iter().map(|value| Val::I32(*value)).collect();
++        let mut results: Vec<Val> = kind.results().iter().map(|_| Val::I32(0)).collect();
++        function
++            .call(&mut self.store, &params, &mut results)
++            .map_err(|error| LimitError::Trap(error.to_string()))?;
++        Ok(results
++            .into_iter()
++            .map(|value| match value {
++                Val::I32(inner) => inner,
++                _ => 0,
++            })
++            .collect())
+     }
+ }

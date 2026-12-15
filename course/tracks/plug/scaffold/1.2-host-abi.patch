@@ -1,0 +1,61 @@
+--- /dev/null
++++ b/src/abi.rs
+@@ -0,0 +1,48 @@
++//! The memory ABI: the host writes input bytes into the guest's linear memory, calls
++//! `transform(ptr, len)`, and reads the output the guest hands back through `env.emit(ptr, len)`.
++//!
++//! `plug/1.2-host-abi` is where the boundary becomes concrete. A module exports a `memory` and a
++//! function `transform(i32, i32) -> i32`; it imports one host function, `env.emit(ptr, len)`.
++//! The host copies the input into guest memory at offset 0, calls `transform(0, input.len())`,
++//! and collects the slices the guest emits with `emit`. Every pointer and length is checked
++//! against the current memory size before the host reads anything: a negative pointer or a range
++//! past the end of memory is `OutOfBounds`, never a panic.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// What went wrong while running the ABI call.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum AbiError {
++    /// The module did not compile.
++    Compile(String),
++    /// The module did not instantiate.
++    Instantiate(String),
++    /// A required export (`memory` or `transform`) is missing.
++    MissingExport(String),
++    /// `transform` is not `(i32, i32) -> i32`.
++    BadSignature(String),
++    /// The guest trapped while running.
++    Trap(String),
++    /// The input is larger than the guest's memory.
++    InputTooLarge(usize),
++    /// The guest called `emit` with a pointer or length outside linear memory.
++    OutOfBounds {
++        /// The pointer the guest passed.
++        ptr: i32,
++        /// The length the guest passed.
++        len: i32,
++    },
++}
++
++/// Run `transform` in `wat` over `input`, returning the bytes the guest emitted.
++///
++/// # Errors
++///
++/// The typed variants of [`AbiError`]: compile/instantiate/signature failures, a trap, an input
++/// larger than the guest's memory, or an out-of-bounds `emit`.
++pub fn run(wat: &str, input: &[u8]) -> Result<Vec<u8>, AbiError> {
++    let _ = (wat, input);
++    todo!("copy input into guest memory, call transform, and collect bounds-checked emits")
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -15,6 +15,7 @@
+ // The region later scaffolds are allowed to write into (authoring.md §5). A scaffold may
+ // only *insert* lines inside it, and only *remove* nothing.
+ // kiln:scaffold:begin
++pub mod abi;
+ // kiln:scaffold:end
+ 
+ /// What went wrong while compiling, instantiating, or calling a plugin.

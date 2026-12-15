@@ -1,0 +1,99 @@
+--- a/src/abi.rs
++++ b/src/abi.rs
+@@ -8,9 +8,7 @@
+ //! against the current memory size before the host reads anything: a negative pointer or a range
+ //! past the end of memory is `OutOfBounds`, never a panic.
+ 
+-#![allow(dead_code)]
+-// the stub keeps the values the implementation will read; the reference
+-// solution drops the allowance, because by then every one is used.
++use wasmi::{Caller, Engine, Extern, Linker, Module, Store, Val, ValType};
+ 
+ /// What went wrong while running the ABI call.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -36,6 +34,11 @@
+     },
+ }
+ 
++struct Host {
++    output: Vec<u8>,
++    out_of_bounds: Option<(i32, i32)>,
++}
++
+ /// Run `transform` in `wat` over `input`, returning the bytes the guest emitted.
+ ///
+ /// # Errors
+@@ -43,6 +46,71 @@
+ /// The typed variants of [`AbiError`]: compile/instantiate/signature failures, a trap, an input
+ /// larger than the guest's memory, or an out-of-bounds `emit`.
+ pub fn run(wat: &str, input: &[u8]) -> Result<Vec<u8>, AbiError> {
+-    let _ = (wat, input);
+-    todo!("copy input into guest memory, call transform, and collect bounds-checked emits")
++    let engine = Engine::default();
++    let module = Module::new(&engine, wat).map_err(|error| AbiError::Compile(error.to_string()))?;
++    let mut store = Store::new(
++        &engine,
++        Host {
++            output: Vec::new(),
++            out_of_bounds: None,
++        },
++    );
++    let mut linker = <Linker<Host>>::new(&engine);
++    linker
++        .func_wrap(
++            "env",
++            "emit",
++            |mut caller: Caller<'_, Host>, ptr: i32, len: i32| {
++                let Some(memory) = caller.get_export("memory").and_then(Extern::into_memory) else {
++                    caller.data_mut().out_of_bounds = Some((ptr, len));
++                    return;
++                };
++                if ptr < 0 || len < 0 {
++                    caller.data_mut().out_of_bounds = Some((ptr, len));
++                    return;
++                }
++                let start = ptr as usize;
++                let count = len as usize;
++                let data = memory.data(&caller);
++                let Some(end) = start.checked_add(count) else {
++                    caller.data_mut().out_of_bounds = Some((ptr, len));
++                    return;
++                };
++                if end > data.len() {
++                    caller.data_mut().out_of_bounds = Some((ptr, len));
++                    return;
++                }
++                let bytes = data[start..end].to_vec();
++                caller.data_mut().output.extend_from_slice(&bytes);
++            },
++        )
++        .map_err(|error| AbiError::Instantiate(error.to_string()))?;
++    let instance = linker
++        .instantiate_and_start(&mut store, &module)
++        .map_err(|error| AbiError::Instantiate(error.to_string()))?;
++    let memory = instance
++        .get_memory(&store, "memory")
++        .ok_or_else(|| AbiError::MissingExport("memory".to_owned()))?;
++    if input.len() > memory.data_size(&store) {
++        return Err(AbiError::InputTooLarge(input.len()));
++    }
++    let function = instance
++        .get_func(&store, "transform")
++        .ok_or_else(|| AbiError::MissingExport("transform".to_owned()))?;
++    let kind = function.ty(&store);
++    if kind.params() != [ValType::I32, ValType::I32] || kind.results() != [ValType::I32] {
++        return Err(AbiError::BadSignature("transform".to_owned()));
++    }
++    memory
++        .write(&mut store, 0, input)
++        .map_err(|error| AbiError::Trap(error.to_string()))?;
++    let params = [Val::I32(0), Val::I32(input.len() as i32)];
++    let mut results = [Val::I32(0)];
++    function
++        .call(&mut store, &params, &mut results)
++        .map_err(|error| AbiError::Trap(error.to_string()))?;
++    if let Some((ptr, len)) = store.data().out_of_bounds {
++        return Err(AbiError::OutOfBounds { ptr, len });
++    }
++    Ok(store.data().output.clone())
+ }

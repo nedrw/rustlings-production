@@ -1,0 +1,65 @@
+--- /dev/null
++++ b/src/limits.rs
+@@ -0,0 +1,52 @@
++//! Limits: the store's memory cap, checked before a plugin can grow the host's heap.
++//!
++//! `plug/1.4-limits` adds the resource ceiling. The host constructs a `StoreLimits` with a
++//! maximum memory size and installs it as the store's limiter. A guest `memory.grow` beyond the
++//! cap is refused (it returns `-1`, as the WebAssembly spec says for a failed growth), and a
++//! module that wants more initial memory than the cap cannot instantiate at all.
++
++#![allow(dead_code)]
++// the stub keeps the values the implementation will read; the reference
++// solution drops the allowance, because by then every one is used.
++
++/// What went wrong while loading or calling a limited plugin.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum LimitError {
++    /// The module did not compile.
++    Compile(String),
++    /// The module did not instantiate within the limits.
++    Instantiate(String),
++    /// The requested export is missing.
++    MissingExport(String),
++    /// The export is not an all-i32 function of this arity.
++    BadSignature(String),
++    /// The call trapped for another reason.
++    Trap(String),
++}
++
++/// A plugin running in a store whose memory is capped at `memory_bytes`.
++#[derive(Debug)]
++pub struct LimitedPlugin;
++
++impl LimitedPlugin {
++    /// Compile `wat` and instantiate it in a store whose memory cannot exceed `memory_bytes`.
++    ///
++    /// # Errors
++    ///
++    /// [`LimitError::Compile`] for bad module text, [`LimitError::Instantiate`] when the
++    /// module's initial memory exceeds the cap or instantiation fails.
++    pub fn load(wat: &str, memory_bytes: usize) -> Result<Self, LimitError> {
++        let _ = (wat, memory_bytes);
++        todo!("build StoreLimits with memory_size, install the limiter, and instantiate")
++    }
++
++    /// Call an exported all-i32 function.
++    ///
++    /// # Errors
++    ///
++    /// [`LimitError::MissingExport`], [`LimitError::BadSignature`], or [`LimitError::Trap`].
++    pub fn call(&mut self, export: &str, args: &[i32]) -> Result<Vec<i32>, LimitError> {
++        let _ = (export, args);
++        todo!("look up the export, check the signature, call it, and map the errors")
++    }
++}
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -17,6 +17,7 @@
+ // kiln:scaffold:begin
+ pub mod abi;
+ pub mod fuel;
++pub mod limits;
+ // kiln:scaffold:end
+ 
+ /// What went wrong while compiling, instantiating, or calling a plugin.

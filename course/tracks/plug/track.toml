@@ -1,0 +1,219 @@
+# T14 `plug` — a WebAssembly plugin host with a default-deny sandbox (7 steps), see
+# `docs/curriculum.md` §19.
+#
+# Conventions: see the header of `mailer/track.toml`; they are the same for every track.
+#
+# The project is a library with a thin binary. The guest runs in the pure-Rust `wasmi` interpreter;
+# every WAT fixture lives in the tests, and fuel, bounds and reload outcomes are deterministic.
+
+format_version = 1
+id = "plug"
+index = 14
+title = "Plug — a WebAssembly plugin host with a default-deny sandbox"
+
+# The learner's workspace for this track. Each track is its own cargo workspace (plan §3 D6).
+project = "app/plug"
+
+# Exit capabilities (curriculum.md §5): whatever else happens, these are established here.
+exit = [
+    "wasm/embedding@apply",
+    "wasm/fuel@apply",
+    "wasm/capability-deny@apply",
+    "wasm/hot-reload@apply",
+]
+
+# The track name in other languages; the source title above stays the fallback.
+[localized_titles]
+zh-Hans = "Plug —— 默认拒绝沙箱的 WebAssembly 插件宿主"
+
+
+
+[[step]]
+id = "1.1-embedding"
+title = "A module compiles into a store, and an exported function is a call"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.1-embedding.md"
+time_hint = "70m"
+concepts = ["wasm module", "store", "instance", "typed export"]
+teaches = ["wasm/embedding@apply"]
+requires = []
+run = { cmd = "cargo test -p plug --test spec_embedding" }
+spec = ["spec/1.1/embedding.rs"]
+scaffold = "skeleton"
+solution = "solutions/1.1-embedding.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+]
+
+
+
+[[step]]
+id = "1.2-host-abi"
+title = "Linear memory is the ABI, and every pointer carries its length"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.2-host-abi.md"
+time_hint = "80m"
+concepts = ["linear memory", "host ABI", "bounds check"]
+teaches = ["wasm/host-abi@apply"]
+requires = ["wasm/embedding@apply"]
+run = { cmd = "cargo test -p plug --test spec_host_abi" }
+spec = ["spec/1.2/host_abi.rs"]
+scaffold = "scaffold/1.2-host-abi.patch"
+solution = "solutions/1.2-host-abi.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.3-fuel"
+title = "Fuel turns an infinite loop into a bounded error"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.3-fuel.md"
+time_hint = "70m"
+concepts = ["fuel", "out of fuel", "budget"]
+teaches = ["wasm/fuel@apply"]
+requires = ["wasm/embedding@apply"]
+run = { cmd = "cargo test -p plug --test spec_fuel" }
+spec = ["spec/1.3/fuel.rs"]
+scaffold = "scaffold/1.3-fuel.patch"
+solution = "solutions/1.3-fuel.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.4-limits"
+title = "Limits cap growth before the plugin can take the host down"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.4-limits.md"
+time_hint = "70m"
+concepts = ["store limits", "memory.grow", "memory cap"]
+teaches = ["wasm/limits@apply"]
+requires = ["wasm/embedding@apply"]
+run = { cmd = "cargo test -p plug --test spec_limits" }
+spec = ["spec/1.4/limits.rs"]
+scaffold = "scaffold/1.4-limits.patch"
+solution = "solutions/1.4-limits.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.5-capability-deny"
+title = "A host exposes only the imports on its allow-list"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.5-capability-deny.md"
+time_hint = "75m"
+concepts = ["capability", "default-deny", "allow-list"]
+teaches = ["wasm/capability-deny@apply"]
+requires = ["wasm/embedding@apply"]
+run = { cmd = "cargo test -p plug --test spec_capability_deny" }
+spec = ["spec/1.5/capability_deny.rs"]
+scaffold = "scaffold/1.5-capability-deny.patch"
+solution = "solutions/1.5-capability-deny.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.6-hot-reload"
+title = "Reload swaps the active plugin only after the new one has loaded"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.6-hot-reload.md"
+time_hint = "75m"
+concepts = ["manifest", "ABI version", "hot reload"]
+teaches = ["wasm/hot-reload@apply"]
+requires = ["wasm/embedding@apply"]
+run = { cmd = "cargo test -p plug --test spec_hot_reload" }
+spec = ["spec/1.6/hot_reload.rs"]
+scaffold = "scaffold/1.6-hot-reload.patch"
+solution = "solutions/1.6-hot-reload.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
+
+
+
+[[step]]
+id = "1.7-plugin-drill"
+title = "The plugin drill: trap, deny, limit, fuel, and reload"
+kind = "milestone"
+origin = "teach"
+entry = "docs/steps/en/plug/1.7-plugin-drill.md"
+time_hint = "90m"
+concepts = ["plugin drill", "sandbox", "runbook"]
+teaches = ["wasm/plugins@design", "wasm/plugin-drill@operate"]
+requires = ["wasm/embedding@apply", "wasm/host-abi@apply", "wasm/fuel@apply", "wasm/limits@apply", "wasm/capability-deny@apply", "wasm/hot-reload@apply"]
+run = { cmd = "cargo test -p plug --test spec_plugin_drill" }
+spec = ["spec/1.7/plugin_drill.rs"]
+scaffold = "scaffold/1.7-plugin-drill.patch"
+solution = "solutions/1.7-plugin-drill.patch"
+gates = [
+    "spec-integrity",
+    "caps",
+    "i18n",
+    "fmt",
+    "clippy@1",
+    "no-todo",
+    "docs:public",
+    "exit-code",
+    "unsafe-budget@0",
+]
